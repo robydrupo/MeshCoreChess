@@ -78,6 +78,43 @@ public class LinkSteps {
         assertEquals("Connected", world.player(who).client().status());
     }
 
+    /**
+     * After Rocca's e2-e4 was delivered, Rocca's link drops; Colle's e7-e5 waits in Rocca's radio queue, which the
+     * restart empties. The radio boots, the client reconnects.
+     */
+    @When("{word}'s radio restarts during the game")
+    public void radioRestarts(String who) {
+        String other = opponent(who);
+        new PlaySteps(world).moveIs(who, "e2-e4", "Delivered");
+        world.player(who).radio().linkDown();
+        world.letMessagesTravel();
+        assertTrue(new PlaySteps(world).play(other, "e7-e5"));
+        world.letMessagesTravel();
+        assertEquals("Delivered", world.player(other).client().myMoveState(who).label(), "ACKed by the radio");
+        world.player(who).radio().restart();
+        world.scheduler.advance(90_000);
+        assertEquals("Connected", world.player(who).client().status());
+        assertEquals("e2-e4", world.player(who).client().lastMove(other), "Colle's move was lost in the restart");
+        restarted = who;
+    }
+
+    private String restarted;
+
+    @Then("the game continues; anything lost is recovered by a nudge")
+    public void recoveredByNudge() {
+        String who = restarted;
+        String other = opponent(who);
+        var c = world.player(who).client();
+        world.scheduler.advance(3_600_000);
+        assertTrue(c.canNudge(other), "after an hour of silence");
+        c.nudge(other);
+        world.letMessagesTravel();
+        assertEquals("e7-e5", c.lastMove(other), "the nudge brought the move back");
+        assertTrue(new PlaySteps(world).play(who, "g1-f3"), "and the game goes on");
+        world.letMessagesTravel();
+        assertEquals("g1-f3", world.player(other).client().lastMove(who));
+    }
+
     /** The move's text went on air twice from Rocca's radio: before the drop and after it. */
     @Then("the move is sent once more")
     public void sentOnceMore() {

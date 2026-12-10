@@ -20,3 +20,7 @@ Feature: Radio connection lost and found
     When Colle plays a move
     And Rocca's link comes back
     Then Rocca's board shows Colle's move
+
+  Scenario: The radio restarts
+    When Rocca's radio restarts during the game
+    Then the game continues; anything lost is recovered by a nudge
