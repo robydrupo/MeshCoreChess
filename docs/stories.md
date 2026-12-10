@@ -304,6 +304,10 @@ Scenarios
 
 Integration: the fake radio pushes `PUSH_CODE_ADVERT` for Colle's key; air log shows one new attempt sequence.
 
+Decisions (owner): heard = the advert push for the opponent's key, or any text from them (game or chat), handled
+first. The resend is what Retry does, at most once per 10 minutes per opponent; the limit is in memory only. The
+fake pushes the advert for a known contact; the advert itself is not in the air log.
+
 ### 16. Basic UI
 
 - Swing board, status line, contact picker, invite dialog, chat panel.
