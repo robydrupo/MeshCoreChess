@@ -2,14 +2,18 @@ package meshcorechess.fake;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Builds the frames a companion radio sends to the app, written straight from the firmware (MeshCore commit
  * 0ec90837, {@code examples/companion_radio/MyMesh.cpp}), separately from the client's own codec. Integers are
- * little-endian, as on the radio.
+ * little-endian, as on the radio. Checked against {@code specs/codec/frames.md} by {@code FakeFramesTableTest}.
  */
 final class FakeFrames {
 
+    static final int RESP_CODE_OK = 0;
     static final int RESP_CODE_ERR = 1;
     static final int RESP_CODE_CONTACTS_START = 2;
     static final int RESP_CODE_CONTACT = 3;
@@ -20,11 +24,63 @@ final class FakeFrames {
 
     static final int ERR_CODE_UNSUPPORTED_CMD = 1;
 
+    /** ADV_TYPE_* (src/helpers/AdvertDataHelpers.h:7-11), indexed by value. */
+    static final List<String> ADV_TYPES = List.of("none", "chat", "repeater", "room", "sensor");
     static final int ADV_TYPE_CHAT = 1;
     static final int OUT_PATH_UNKNOWN = 0xff;
     static final int MAX_PATH_SIZE = 64;
 
+    /** A contact's stored route: hop count, bytes per hop ID, and the hop IDs. Null path = unknown. */
+    record Route(int hops, int hashSize, byte[] path) {
+        static final Route UNKNOWN = new Route(0, 0, null);
+
+        /** out_path_len: hop count in the low 6 bits, hash size − 1 in the top 2 (see knowledge/paths.md). */
+        int outPathLen() {
+            return path == null ? OUT_PATH_UNKNOWN : ((hashSize - 1) << 6) | hops;
+        }
+    }
+
+    /** The radio's own settings, as reported in SELF_INFO. */
+    record SelfInfo(String name, byte[] publicKey, int type, int txPower, int maxTxPower, double lat, double lon,
+                    int multiAcks, int advertLocPolicy, int telemetry, int manualAdd, long freqKhz, long bwHz,
+                    int sf, int cr) {
+    }
+
     private FakeFrames() {
+    }
+
+    /** Builds a frame from a codec-table meaning (frame name and fields). */
+    static byte[] fromMeaning(String name, Map<String, String> f) {
+        return switch (name) {
+            case "ok" -> ok();
+            case "error" -> error(Integer.parseInt(f.get("code")));
+            case "self_info" -> selfInfo(new SelfInfo(f.get("name"), hex(f.get("key")),
+                    ADV_TYPES.indexOf(f.get("type")), num(f, "tx_power"), num(f, "max_tx_power"),
+                    Double.parseDouble(f.get("lat")), Double.parseDouble(f.get("lon")), num(f, "multi_acks"),
+                    num(f, "advert_loc_policy"), Integer.decode(f.get("telemetry")), num(f, "manual_add"),
+                    Long.parseLong(f.get("freq_khz")), Long.parseLong(f.get("bw_hz")), num(f, "sf"), num(f, "cr")));
+            case "device_info" -> deviceInfo(num(f, "firmware"), num(f, "max_contacts"), num(f, "max_channels"),
+                    num(f, "ble_pin"), f.get("build"), f.get("model"), f.get("version"), num(f, "repeat") == 1,
+                    num(f, "path_hash_mode"));
+            case "contacts_start" -> contactsStart(num(f, "total"));
+            case "contact" -> contact(f.get("name"), hex(f.get("key")), ADV_TYPES.indexOf(f.get("type")),
+                    num(f, "flags"), route(f.get("path"), f.get("route")), Long.parseLong(f.get("last_advert")),
+                    Double.parseDouble(f.get("lat")), Double.parseDouble(f.get("lon")),
+                    Long.parseLong(f.get("lastmod")));
+            case "end_of_contacts" -> endOfContacts(Long.parseLong(f.get("lastmod")));
+            case "curr_time" -> currTime(Long.parseLong(f.get("time")));
+            default -> throw new IllegalArgumentException("the fake radio does not send " + name);
+        };
+    }
+
+    /** RESP_CODE_OK (writeOKFrame, MyMesh.cpp:153). */
+    static byte[] ok() {
+        return new byte[] {RESP_CODE_OK};
+    }
+
+    /** RESP_CODE_ERR with an error code (writeErrFrame, MyMesh.cpp:158). */
+    static byte[] error(int code) {
+        return new byte[] {RESP_CODE_ERR, (byte) code};
     }
 
     /** RESP_CODE_DEVICE_INFO, reply to CMD_DEVICE_QUERY (MyMesh.cpp:1045-1064). */
@@ -45,25 +101,24 @@ final class FakeFrames {
     }
 
     /** RESP_CODE_SELF_INFO, reply to CMD_APP_START (MyMesh.cpp:1065-1107). */
-    static byte[] selfInfo(String name, byte[] publicKey, int txPower, int maxTxPower, long freqKhz, long bwHz,
-                           int sf, int cr) {
+    static byte[] selfInfo(SelfInfo s) {
         Out o = new Out();
         o.u8(RESP_CODE_SELF_INFO);
-        o.u8(ADV_TYPE_CHAT);
-        o.u8(txPower);
-        o.u8(maxTxPower);
-        o.raw(publicKey);
-        o.u32(0); // lat
-        o.u32(0); // lon
-        o.u8(0); // multi_acks
-        o.u8(0); // advert_loc_policy
-        o.u8(0); // telemetry modes
-        o.u8(0); // manual_add_contacts
-        o.u32(freqKhz);
-        o.u32(bwHz);
-        o.u8(sf);
-        o.u8(cr);
-        o.raw(name.getBytes(StandardCharsets.UTF_8)); // not terminated
+        o.u8(s.type());
+        o.u8(s.txPower());
+        o.u8(s.maxTxPower());
+        o.raw(s.publicKey());
+        o.degrees(s.lat());
+        o.degrees(s.lon());
+        o.u8(s.multiAcks());
+        o.u8(s.advertLocPolicy());
+        o.u8(s.telemetry());
+        o.u8(s.manualAdd());
+        o.u32(s.freqKhz());
+        o.u32(s.bwHz());
+        o.u8(s.sf());
+        o.u8(s.cr());
+        o.raw(s.name().getBytes(StandardCharsets.UTF_8)); // not terminated
         return o.bytes();
     }
 
@@ -75,19 +130,24 @@ final class FakeFrames {
         return o.bytes();
     }
 
-    /** RESP_CODE_CONTACT (writeContactRespFrame, MyMesh.cpp:171-192), here with no known path. */
-    static byte[] contact(String name, byte[] publicKey, int type, long lastAdvert, long lastmod) {
+    /** RESP_CODE_CONTACT (writeContactRespFrame, MyMesh.cpp:171-192). */
+    static byte[] contact(String name, byte[] publicKey, int type, int flags, Route route, long lastAdvert,
+                          double lat, double lon, long lastmod) {
         Out o = new Out();
         o.u8(RESP_CODE_CONTACT);
         o.raw(publicKey);
         o.u8(type);
-        o.u8(0); // flags
-        o.u8(OUT_PATH_UNKNOWN);
-        o.raw(new byte[MAX_PATH_SIZE]);
+        o.u8(flags);
+        o.u8(route.outPathLen());
+        byte[] path = new byte[MAX_PATH_SIZE];
+        if (route.path() != null) {
+            System.arraycopy(route.path(), 0, path, 0, route.path().length);
+        }
+        o.raw(path);
         o.fixed(name, 32);
         o.u32(lastAdvert);
-        o.u32(0); // lat
-        o.u32(0); // lon
+        o.degrees(lat);
+        o.degrees(lon);
         o.u32(lastmod);
         return o.bytes();
     }
@@ -108,9 +168,22 @@ final class FakeFrames {
         return o.bytes();
     }
 
-    /** RESP_CODE_ERR with an error code (writeErrFrame). */
-    static byte[] error(int code) {
-        return new byte[] {RESP_CODE_ERR, (byte) code};
+    /** Table vocabulary: {@code unknown} or {@code <n> hops, <s>-byte hash}, with the route as hex or "-". */
+    private static Route route(String path, String route) {
+        if (path.equals("unknown")) {
+            return Route.UNKNOWN;
+        }
+        String[] p = path.split("[ ,-]+"); // "2", "hops", "1", "byte", "hash"
+        return new Route(Integer.parseInt(p[0]), Integer.parseInt(p[2]),
+                route.equals("-") ? new byte[0] : hex(route));
+    }
+
+    private static int num(Map<String, String> f, String key) {
+        return Integer.parseInt(f.get(key));
+    }
+
+    private static byte[] hex(String s) {
+        return HexFormat.of().parseHex(s);
     }
 
     private static final class Out {
@@ -124,6 +197,11 @@ final class FakeFrames {
             for (int i = 0; i < 4; i++) {
                 b.write((int) (v >>> (8 * i)) & 0xff);
             }
+        }
+
+        /** Latitude or longitude as int32 micro-degrees (MyMesh.cpp:1080-1081). */
+        void degrees(double d) {
+            u32(Math.round(d * 1_000_000.0));
         }
 
         void raw(byte[] bytes) {

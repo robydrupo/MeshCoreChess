@@ -74,14 +74,16 @@ public final class FakeRadio {
             reply(FakeFrames.deviceInfo(FIRMWARE_VER_CODE, 350, 40, 123456, "3 Dec 2026", "Fake Radio",
                     "v1.19.0", false, 0));
         } else if (code == CMD_APP_START && f.length >= 8) {
-            reply(FakeFrames.selfInfo(name, FakeKeys.forName(name), 10, 22, 869_618, 62_500, 8, 8));
+            reply(FakeFrames.selfInfo(new FakeFrames.SelfInfo(name, FakeKeys.forName(name), ADV_TYPE_CHAT, 10, 22,
+                    0, 0, 0, 0, 0, 0, 869_618, 62_500, 8, 8)));
         } else if (code == CMD_GET_CONTACTS) {
             // MyMesh.cpp:1229-1250 start the iterator; checkSerialInterface (2563-2586) then sends one
             // contact per loop and END_OF_CONTACTS with the most recent lastmod.
             reply(FakeFrames.contactsStart(contacts.size()));
             long mostRecent = 0;
             for (FakeContact c : contacts) {
-                reply(FakeFrames.contact(c.name, c.key, c.type, START_EPOCH_SECONDS, c.lastmod));
+                reply(FakeFrames.contact(c.name, c.key, c.type, 0, FakeFrames.Route.UNKNOWN, START_EPOCH_SECONDS,
+                        0, 0, c.lastmod));
                 mostRecent = Math.max(mostRecent, c.lastmod);
             }
             reply(FakeFrames.endOfContacts(mostRecent));
