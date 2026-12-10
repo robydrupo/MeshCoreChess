@@ -268,6 +268,12 @@ Integration
 - The `SEND_CONFIRMED` push is lost during the drop (the fake does not queue it, like the firmware).
 - `SEND_TXT_MSG` written but `RESP_CODE_SENT` never seen → resent after reconnecting.
 
+Decisions (owner): while the link is down the player sees "Reconnecting". `RadioLink.Events` gains `closed()`. A
+message whose `SENT` reply was lost goes again with the same attempt number and a fresh timestamp (a reconnect does
+not use up an attempt); one whose retry fell due during the drop goes on reconnect. The client does not set the
+radio's clock after a restart (open item). The fake keeps contacts and paths across a restart (flash) and loses its
+queue and ACK table (RAM).
+
 ### 14. Restart and saved games
 
 Scenarios
