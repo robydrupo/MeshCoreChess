@@ -40,6 +40,34 @@ public final class CompanionCodec {
 
     /** Longest message text (MAX_TEXT_LEN, src/helpers/BaseChatMesh.h:8). */
     public static final int MAX_TEXT_LEN = 160;
+
+    private static final java.util.Map<Integer, String> TO_RADIO = java.util.Map.of(CMD_APP_START, "APP_START",
+            CMD_SEND_TXT_MSG, "SEND_TXT_MSG", CMD_GET_CONTACTS, "GET_CONTACTS", CMD_GET_DEVICE_TIME,
+            "GET_DEVICE_TIME", CMD_SYNC_NEXT_MESSAGE, "SYNC_NEXT_MESSAGE", CMD_RESET_PATH, "RESET_PATH",
+            CMD_DEVICE_QUERY, "DEVICE_QUERY");
+    private static final java.util.Map<Integer, String> FROM_RADIO = java.util.Map.ofEntries(
+            java.util.Map.entry(RESP_CODE_OK, "OK"), java.util.Map.entry(RESP_CODE_ERR, "ERR"),
+            java.util.Map.entry(RESP_CODE_CONTACTS_START, "CONTACTS_START"),
+            java.util.Map.entry(RESP_CODE_CONTACT, "CONTACT"),
+            java.util.Map.entry(RESP_CODE_END_OF_CONTACTS, "END_OF_CONTACTS"),
+            java.util.Map.entry(RESP_CODE_SELF_INFO, "SELF_INFO"), java.util.Map.entry(RESP_CODE_SENT, "SENT"),
+            java.util.Map.entry(RESP_CODE_CURR_TIME, "CURR_TIME"),
+            java.util.Map.entry(RESP_CODE_NO_MORE_MESSAGES, "NO_MORE_MESSAGES"),
+            java.util.Map.entry(RESP_CODE_DEVICE_INFO, "DEVICE_INFO"),
+            java.util.Map.entry(RESP_CODE_CONTACT_MSG_RECV_V3, "CONTACT_MSG_RECV_V3"),
+            java.util.Map.entry(PUSH_CODE_ADVERT, "ADVERT"), java.util.Map.entry(PUSH_CODE_PATH_UPDATED,
+                    "PATH_UPDATED"), java.util.Map.entry(PUSH_CODE_SEND_CONFIRMED, "SEND_CONFIRMED"),
+            java.util.Map.entry(PUSH_CODE_MSG_WAITING, "MSG_WAITING"));
+
+    /** Frame names for the log: the firmware's name of the code, or "code N" for one this client does not use. */
+    public static String commandName(byte[] frame) {
+        return frame.length == 0 ? "empty frame" : TO_RADIO.getOrDefault(frame[0] & 0xff, "code " + (frame[0] & 0xff));
+    }
+
+    public static String replyName(byte[] frame) {
+        return frame.length == 0 ? "empty frame"
+                : FROM_RADIO.getOrDefault(frame[0] & 0xff, "code " + (frame[0] & 0xff));
+    }
     /** TXT_TYPE_SIGNED_PLAIN: the text is preceded by a 4-byte sender prefix (MyMesh.cpp:428-466). */
     private static final int TXT_TYPE_SIGNED_PLAIN = 2;
     private static final int KEY_PREFIX_SIZE = 6;

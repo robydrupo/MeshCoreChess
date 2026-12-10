@@ -8,6 +8,8 @@ import meshcorechess.companion.Command;
 import meshcorechess.companion.CompanionCodec;
 import meshcorechess.companion.FrameException;
 import meshcorechess.companion.Response;
+import meshcorechess.game.GameCodec;
+import meshcorechess.game.GameMessage;
 import meshcorechess.game.GameMessage.Colour;
 import meshcorechess.link.RadioLink;
 import meshcorechess.time.Scheduler;
@@ -127,14 +129,72 @@ public final class Client {
                 return restoreText(to, text, attempt, state);
             }
         }, random, scheduler, store);
+        games.onEvent(e -> log("GAME", e));
+    }
+
+    private static final java.time.format.DateTimeFormatter TIME = java.time.format.DateTimeFormatter
+            .ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withZone(java.time.ZoneId.systemDefault());
+
+    /**
+     * One log line: date and time, a topic, then plain words (MES-19). Moves may be logged (owner's decision); node
+     * names, keys and chat text never are (protocol §11).
+     */
+    private void log(String topic, String text) {
+        log.line(TIME.format(java.time.Instant.ofEpochMilli(scheduler.nowMillis())) + " "
+                + String.format("%-6s", topic) + " " + text);
+    }
+
+    private static String bytes(int n) {
+        return n + (n == 1 ? " byte" : " bytes");
+    }
+
+    /** What a message is, for the log: a game message by its kind, or a chat message by its size only. */
+    private static String describe(String text, boolean squares) {
+        java.util.Optional<GameMessage> decoded = GameCodec.decode(text);
+        if (decoded.isEmpty()) {
+            return "chat message (" + bytes(text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length) + ")";
+        }
+        GameMessage m = decoded.get();
+        String d;
+        if (m instanceof GameMessage.Invite i) {
+            d = "invite, inviter plays " + i.inviter().name().toLowerCase(java.util.Locale.ROOT) + " (game "
+                    + i.game() + ")";
+        } else if (m instanceof GameMessage.Accept a) {
+            d = "accept (game " + a.game() + ")";
+        } else if (m instanceof GameMessage.Close c) {
+            d = "close, " + c.reason().name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ') + " (game "
+                    + c.game() + ")";
+        } else if (m instanceof GameMessage.Move v) {
+            d = "move " + (squares ? Games.Game.text(v.from(), v.to(), v.promotion()) + " " : "") + "at ply "
+                    + v.ply() + " (game " + v.game() + ")";
+        } else if (m instanceof GameMessage.Draw w) {
+            d = "draw " + w.action().name().toLowerCase(java.util.Locale.ROOT) + " at ply " + w.ply() + " (game "
+                    + w.game() + ")";
+        } else if (m instanceof GameMessage.Resign r) {
+            d = "resignation at ply " + r.ply() + " (game " + r.game() + ")";
+        } else if (m instanceof GameMessage.Status k) {
+            d = "status at ply " + k.ply() + " (game " + k.game() + ")";
+        } else if (m instanceof GameMessage.BoardRequest q) {
+            d = "request for the board at ply " + q.ply() + " (game " + q.game() + ")";
+        } else if (m instanceof GameMessage.FullBoard f) {
+            d = "full board at ply " + f.ply() + " (game " + f.game() + ")";
+        } else {
+            d = "game message";
+        }
+        boolean confirm = m instanceof GameMessage.Invite i && i.confirm() || m instanceof GameMessage.Accept a
+                && a.confirm() || m instanceof GameMessage.Move v && v.confirm() || m instanceof GameMessage.Draw w
+                && w.confirm() || m instanceof GameMessage.Resign r && r.confirm();
+        return confirm ? d + ", asking for an answer" : d;
     }
 
     /** Starts talking to the radio: identifies the client and reads the radio's contacts. */
     public void connect() {
+        log("APP", "client started, game protocol " + Games.PROTOCOL_VERSION);
         scheduler.post(this::open);
     }
 
     private void open() {
+        log("LINK", "connecting to the radio");
         link.open(new RadioLink.Events() {
             @Override
             public void opened() {
@@ -159,11 +219,13 @@ public final class Client {
     }
 
     private void openFailed() {
-        log.line(scheduler.nowMillis() + " link failed");
+        log("LINK", "could not connect (the radio is off, out of reach or busy with another app)");
         if (state != State.RECONNECTING) {
             state = State.BUSY;
         }
-        scheduler.schedule(backoff.next(), this::open);
+        long wait = backoff.next();
+        log("LINK", "next try in " + wait + " ms");
+        scheduler.schedule(wait, this::open);
     }
 
     /**
@@ -171,7 +233,8 @@ public final class Client {
      * again (same attempt, fresh timestamp) once connected; anything else sent meanwhile waits for the link too.
      */
     private void closed() {
-        log.line(scheduler.nowMillis() + " link closed");
+        log("LINK", "lost" + (awaitingReply.isEmpty() ? "" : "; " + awaitingReply.size()
+                + " command(s) had no reply yet and will be sent again"));
         ready = false;
         fetching = false;
         state = State.RECONNECTING;
@@ -189,11 +252,13 @@ public final class Client {
         }
         awaitingReply.clear();
         whileDown.addAll(0, again);
-        scheduler.schedule(backoff.next(), this::open);
+        long wait = backoff.next();
+        log("LINK", "next try in " + wait + " ms");
+        scheduler.schedule(wait, this::open);
     }
 
     private void opened() {
-        log.line(scheduler.nowMillis() + " link opened");
+        log("LINK", "connected; reading the radio");
         backoff.reset();
         contacts.clear();
         send(new Command.DeviceQuery(APP_PROTOCOL_VERSION));
@@ -221,6 +286,7 @@ public final class Client {
 
     /** Invites a contact to a new game; the player plays {@code colour}. */
     public void invite(String contactName, Colour colour) {
+        log("PLAYER", "invites a contact, playing " + colour.name().toLowerCase(java.util.Locale.ROOT));
         Contact to = contacts.stream().filter(c -> c.name().equals(contactName)).findFirst().orElse(null);
         if (to == null) {
             // §8.1 precondition: without the contact the radio cannot encrypt the message
@@ -243,12 +309,14 @@ public final class Client {
 
     /** Accepts the invite from this contact. */
     public void accept(String from) {
+        log("PLAYER", "accepts an invite");
         games.accept(from);
         games.saveChanged();
     }
 
     /** Declines the invite from this contact. */
     public void decline(String from) {
+        log("PLAYER", "declines an invite");
         games.decline(from);
         games.saveChanged();
     }
@@ -263,7 +331,11 @@ public final class Client {
      * or 0. Returns false, and sends nothing, if it is not the player's turn or the move is illegal.
      */
     public boolean play(String opponent, int from, int to, char promotion) {
+        log("PLAYER", "plays " + Games.Game.text(from, to, promotion));
         boolean played = games.play(opponent, from, to, promotion);
+        if (!played) {
+            log("PLAYER", "the move was refused: not their turn, illegal, or no game");
+        }
         games.saveChanged();
         return played;
     }
@@ -292,6 +364,7 @@ public final class Client {
         if (to == null || bytes == 0 || bytes > MAX_TEXT_BYTES || text.indexOf('\0') >= 0) {
             return false;
         }
+        log("PLAYER", "sends a chat message");
         chatWith(to).add(new ChatLine(true, text));
         sendText(to, text);
         return true;
@@ -309,6 +382,7 @@ public final class Client {
 
     /** Offers {@code opponent} a draw (protocol §8.3). */
     public void offerDraw(String opponent) {
+        log("PLAYER", "offers a draw");
         games.offerDraw(opponent);
         games.saveChanged();
     }
@@ -320,6 +394,7 @@ public final class Client {
 
     /** Declines the open draw offer from {@code opponent}. */
     public void declineDraw(String opponent) {
+        log("PLAYER", "declines a draw");
         games.declineDraw(opponent);
         games.saveChanged();
     }
@@ -331,6 +406,7 @@ public final class Client {
 
     /** Accepts the open draw offer from {@code opponent}. */
     public void acceptDraw(String opponent) {
+        log("PLAYER", "accepts a draw");
         games.acceptDraw(opponent);
         games.saveChanged();
     }
@@ -342,6 +418,7 @@ public final class Client {
 
     /** Leaves the game with {@code opponent} for good: R on air, and the game is removed here (protocol §8.3). */
     public void abandon(String opponent) {
+        log("PLAYER", "abandons a game");
         games.abandon(opponent);
         games.saveChanged();
     }
@@ -353,6 +430,7 @@ public final class Client {
 
     /** Sends the last game message to {@code opponent} again, asking for an answer (protocol §7.4). */
     public void nudge(String opponent) {
+        log("PLAYER", "nudges the opponent");
         games.nudge(opponent);
         games.saveChanged();
     }
@@ -364,6 +442,7 @@ public final class Client {
 
     /** Asks {@code opponent} for their board, after the boards differ (protocol §7.6). */
     public void askForBoard(String opponent) {
+        log("PLAYER", "asks for the opponent's board");
         games.askForBoard(opponent);
         games.saveChanged();
     }
@@ -375,6 +454,7 @@ public final class Client {
 
     /** Resigns the game with {@code opponent} (protocol §8.3). */
     public void resign(String opponent) {
+        log("PLAYER", "resigns");
         games.resign(opponent);
         games.saveChanged();
     }
@@ -402,15 +482,18 @@ public final class Client {
             return;
         }
         heardResends.put(key, now);
+        log("SEND", "the opponent was heard: sending the last message again");
         retry(c.name());
     }
 
     /** Sends the last message to {@code opponent} again, as a new sequence of attempts (protocol §7.2). */
     public void retry(String opponent) {
+        log("PLAYER", "retries the last message");
         if (!canRetry(opponent)) {
             return;
         }
         Sending s = sendings.get(games.myLast(opponent));
+        log("SEND", describe(s.text, false) + ": sending again from attempt 0");
         s.delivery.retrying();
         s.done = false;
         s.attempt = 0;
@@ -452,6 +535,7 @@ public final class Client {
         long now = (scheduler.nowMillis() + radioOffsetMillis) / 1000;
         lastTimestamp = Math.max(now, lastTimestamp + 1);
         awaitingReply.add(s);
+        log("SEND", describe(s.text, true) + ": attempt " + s.attempt + " to the radio");
         send(new Command.SendText(Arrays.copyOf(s.to.publicKey(), 6), 0, s.attempt, lastTimestamp, s.text));
     }
 
@@ -465,6 +549,7 @@ public final class Client {
         if (s.done) {
             return;
         }
+        log("SEND", describe(s.text, false) + ": no ACK for attempt " + s.attempt);
         if (s.attempt == LAST_ATTEMPT) {
             giveUp(s);
             return;
@@ -486,6 +571,7 @@ public final class Client {
     }
 
     private void giveUp(Sending s) {
+        log("SEND", describe(s.text, false) + ": not delivered");
         s.done = true;
         s.delivery.gaveUp();
     }
@@ -497,7 +583,7 @@ public final class Client {
 
     private void send(Command command) {
         byte[] frame = CompanionCodec.encode(command);
-        log.line(scheduler.nowMillis() + " to radio code " + (frame[0] & 0xff) + " size " + frame.length);
+        log("RADIO", "to radio: " + CompanionCodec.commandName(frame) + ", " + bytes(frame.length));
         link.send(frame);
     }
 
@@ -508,6 +594,7 @@ public final class Client {
         s.attempt = attempt;
         s.delivery.attempt = attempt;
         s.delivery.restore(state);
+        log("SEND", describe(text, false) + ": restored from the saved game, " + state.label());
         if (state == MoveState.SENDING) {
             attempt(s);
         } else {
@@ -517,8 +604,7 @@ public final class Client {
     }
 
     private void handle(byte[] frame) {
-        log.line(scheduler.nowMillis() + " from radio code " + (frame.length == 0 ? -1 : frame[0] & 0xff) + " size "
-                + frame.length);
+        log("RADIO", "from radio: " + CompanionCodec.replyName(frame) + ", " + bytes(frame.length));
         handleFrame(frame);
         games.saveChanged();
     }
@@ -528,13 +614,17 @@ public final class Client {
         try {
             r = CompanionCodec.decode(frame);
         } catch (FrameException e) {
-            return; // a malformed frame is ignored; logging comes with the log story
+            log("RADIO", "a frame the client cannot read was ignored");
+            return;
         }
         if (r instanceof Response.DeviceInfo d) {
             if (d.firmwareVersion() < MIN_FIRMWARE_VERSION) {
+                log("LINK", "radio firmware too old: version " + d.firmwareVersion() + ", needs "
+                        + MIN_FIRMWARE_VERSION);
                 state = State.FIRMWARE_TOO_OLD;
                 return;
             }
+            log("LINK", "radio firmware version " + d.firmwareVersion());
             send(new Command.AppStart(APP_NAME));
         } else if (r instanceof Response.SelfInfo self) {
             games.setSelf(self.publicKey(), self.name());
@@ -548,6 +638,8 @@ public final class Client {
             radioOffsetMillis = t.epochSeconds() * 1000 - scheduler.nowMillis();
             state = State.CONNECTED;
             ready = true;
+            log("LINK", "ready; contacts on the radio: " + contacts.size() + "; radio clock " + (radioOffsetMillis >= 0 ? "+" : "")
+                    + radioOffsetMillis / 1000 + " s from this computer's");
             // §7.5: the radio pushes nothing about messages queued while no app was connected: read them now
             fetching = true;
             send(new Command.SyncNextMessage());
@@ -565,6 +657,8 @@ public final class Client {
             }
         } else if (r instanceof Response.ContactMessage m) {
             Contact from = contactByPrefix(m.fromPrefix());
+            log("RECV", from == null ? "a message from a node not in the contacts, ignored"
+                    : describe(m.text(), true));
             if (from != null) {
                 if (!games.received(from, m.text())) {
                     chatWith(from).add(new ChatLine(false, m.text())); // not a game message: chat (§3)
@@ -577,6 +671,7 @@ public final class Client {
         } else if (r instanceof Response.Advert a) {
             Contact from = contactByPrefix(Arrays.copyOf(a.publicKey(), 6));
             if (from != null) {
+                log("RECV", "advert from a contact");
                 heard(from);
             }
         } else if (r instanceof Response.Sent sent) {
@@ -584,6 +679,10 @@ public final class Client {
                 s.errors = 0;
                 s.flooded = sent.flood();
                 byAck.put(sent.expectedAck(), s);
+                log("SEND", describe(s.text, false) + ": radio sent attempt " + s.attempt + " "
+                        + (sent.flood() ? "by flood" : "direct") + ", ACK wait " + (sent.timeoutMillis()
+                        + ACK_MARGIN_MILLIS) + " ms (radio's " + sent.timeoutMillis() + " ms + "
+                        + ACK_MARGIN_MILLIS + ")");
                 if (!s.done) {
                     s.timer = scheduler.schedule(sent.timeoutMillis() + ACK_MARGIN_MILLIS, () -> timedOut(s));
                 }
@@ -593,9 +692,13 @@ public final class Client {
         } else if (r instanceof Response.Error) {
             if (awaitingReply.poll() instanceof Sending s && !s.done) {
                 // e.g. ERR_CODE_TABLE_FULL: wait and repeat the same attempt (protocol §7.1)
+                Response.Error err = (Response.Error) r;
                 if (++s.errors > ERROR_RETRIES) {
+                    log("SEND", describe(s.text, false) + ": radio refused it (error " + err.code() + ")");
                     giveUp(s);
                 } else {
+                    log("SEND", describe(s.text, false) + ": radio refused it (error " + err.code()
+                            + "), again in " + ERROR_RETRY_MILLIS + " ms");
                     scheduler.schedule(ERROR_RETRY_MILLIS, () -> {
                         if (!s.done) {
                             attempt(s);
@@ -606,6 +709,8 @@ public final class Client {
         } else if (r instanceof Response.SendConfirmed c) {
             Sending s = byAck.get(c.ack()); // an ACK for any attempt means delivered (protocol §7.1)
             if (s != null) {
+                log("SEND", describe(s.text, false) + ": delivered after " + c.roundTripMillis()
+                        + " ms (ACK" + (s.done ? ", already settled" : "") + ")");
                 s.delivery.confirmed();
                 if (!s.done) {
                     s.done = true;

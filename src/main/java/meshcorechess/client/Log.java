@@ -1,8 +1,8 @@
 package meshcorechess.client;
 
 /**
- * The client's log. Lines carry codes, sizes and timings only: never message text, names or keys (privacy rule,
- * protocol §11).
+ * The client's log: readable lines, "date time TOPIC words" (MES-19). Moves may appear (owner's decision); node
+ * names, keys and chat text never do (privacy rule, protocol §11).
  */
 public interface Log {
 

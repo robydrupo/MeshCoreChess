@@ -96,6 +96,9 @@ final class Games {
         Integer myOffer;
         /** The ply of the opponent's open draw offer, or null. */
         Integer theirOffer;
+        /** What the log was last told about the game's end and its frozen board (MES-19). */
+        String loggedResult;
+        boolean loggedFrozen;
 
         Game(Contact opponent, String game, Colour yours, Colour inviter) {
             this.opponent = opponent;
@@ -208,11 +211,44 @@ final class Games {
         this.store = store;
     }
 
-    /** Writes every game whose saved text changed (§7.3, §11). */
+    /** Where game events go: the client's log (MES-19). */
+    private java.util.function.Consumer<String> events = e -> {
+    };
+
+    void onEvent(java.util.function.Consumer<String> events) {
+        this.events = events;
+    }
+
+    /** Writes every game whose saved text changed (§7.3, §11), and tells the log how games ended or froze. */
     void saveChanged() {
         for (Game g : games) {
             save(g);
+            logChanges(g);
         }
+    }
+
+    private void logChanges(Game g) {
+        if (g.result != null && !g.result.equals(g.loggedResult)) {
+            g.loggedResult = g.result;
+            events.accept("game " + g.game + " over at ply " + g.ply + ": " + anonymous(g, g.result));
+        }
+        if (g.frozen != g.loggedFrozen) {
+            g.loggedFrozen = g.frozen;
+            events.accept("game " + g.game + (g.frozen ? ": boards differ at ply " + g.ply + ", play frozen"
+                    : ": boards agree again at ply " + g.ply));
+        }
+    }
+
+    /** A result without the players' names (privacy rule, protocol §11). */
+    private String anonymous(Game g, String text) {
+        String t = text;
+        if (!g.opponent.name().isEmpty()) {
+            t = t.replace(g.opponent.name(), "the opponent");
+        }
+        if (!selfName.isEmpty()) {
+            t = t.replace(selfName, "the player");
+        }
+        return t;
     }
 
     private void save(Game g) {
