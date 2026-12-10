@@ -473,6 +473,18 @@ public final class FakeRadio implements SimulatedMesh.Node {
         linkDown = false;
     }
 
+    /**
+     * The radio hears an advert from {@code contactName}: for a known contact it pushes PUSH_CODE_ADVERT with the
+     * key, only while an app is connected (onDiscoveredContact, MyMesh.cpp:359-367). The advert itself is the other
+     * node's transmission and is not added to the air log.
+     */
+    public void hearAdvertFrom(String contactName) {
+        FakeContact c = contacts.stream().filter(x -> x.name.equals(contactName)).findFirst().orElse(null);
+        if (c != null && app != null) {
+            reply(FakeFrames.advert(c.key));
+        }
+    }
+
     /** How long the fake takes to boot: off air and not connectable meanwhile (fictional figure). */
     public static final long BOOT_MILLIS = 5_000;
 

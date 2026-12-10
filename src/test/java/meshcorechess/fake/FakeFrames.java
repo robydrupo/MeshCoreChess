@@ -23,6 +23,7 @@ final class FakeFrames {
     static final int RESP_CODE_CURR_TIME = 9;
     static final int RESP_CODE_NO_MORE_MESSAGES = 10;
     static final int RESP_CODE_CONTACT_MSG_RECV_V3 = 16;
+    static final int PUSH_CODE_ADVERT = 0x80; // MyMesh.cpp:117
     static final int PUSH_CODE_PATH_UPDATED = 0x81;
     static final int PUSH_CODE_SEND_CONFIRMED = 0x82;
     static final int PUSH_CODE_MSG_WAITING = 0x83;
@@ -232,6 +233,14 @@ final class FakeFrames {
     static byte[] pathUpdated(byte[] publicKey) {
         Out o = new Out();
         o.u8(PUSH_CODE_PATH_UPDATED);
+        o.raw(publicKey);
+        return o.bytes();
+    }
+
+    /** PUSH_CODE_ADVERT, an advert heard from a known contact: [80, key 32 B] (MyMesh.cpp:363-366). */
+    static byte[] advert(byte[] publicKey) {
+        Out o = new Out();
+        o.u8(PUSH_CODE_ADVERT);
         o.raw(publicKey);
         return o.bytes();
     }
