@@ -124,6 +124,18 @@ public class ReceiveSteps {
                 onAir().stream().map(a -> a.from() + " " + a.kind()).toList(), "one message, one ACK");
     }
 
+    /** "~M" and a game ID, like a move, but too short to be one (protocol §3). */
+    @When("{word} sends {word} a text that starts with {string} but is not a valid game message")
+    public void sendsLookalike(String who, String to, String prefix) {
+        sendsText(who, to, prefix + "MKq hi");
+    }
+
+    @Then("{word} sees it as chat")
+    public void seesItAsChat(String who) {
+        seesItInTheChatPanel(who);
+        gameNotAffected();
+    }
+
     private void startGameIfNone() {
         world.players("Rocca", "Colle");
         if (world.player("Rocca").client().games().isEmpty()) {

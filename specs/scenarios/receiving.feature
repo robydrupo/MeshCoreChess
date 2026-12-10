@@ -17,3 +17,7 @@ Feature: Receiving
     When Rocca sends Colle the text "nice move"
     Then Colle sees it in the chat panel
     And the game is not affected
+
+  Scenario: Chat that looks like a move
+    When Rocca sends Colle a text that starts with "~" but is not a valid game message
+    Then Colle sees it as chat
