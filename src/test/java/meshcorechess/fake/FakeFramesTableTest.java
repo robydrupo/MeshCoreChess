@@ -20,7 +20,8 @@ class FakeFramesTableTest {
 
     /** The radio→app frames the fake radio sends so far. */
     private static final Set<String> FAKE_SENDS = Set.of(
-            "ok", "error", "self_info", "device_info", "contacts_start", "contact", "end_of_contacts", "curr_time");
+            "ok", "error", "self_info", "device_info", "contacts_start", "contact", "end_of_contacts", "curr_time",
+            "sent", "contact_message_v3", "no_more_messages", "send_confirmed", "message_waiting");
 
     @TestFactory
     Stream<DynamicTest> fakeFramesMatchTheTable() throws Exception {
@@ -29,6 +30,6 @@ class FakeFramesTableTest {
                 .toList();
         return rows.stream().map(row -> DynamicTest.dynamicTest(row.caseName(), () ->
                 assertEquals(HexFormat.of().formatHex(row.bytes()),
-                        HexFormat.of().formatHex(FakeFrames.fromMeaning(row.name(), row.fields())))));
+                        HexFormat.of().formatHex(FakeFrames.fromMeaning(row.name(), row.fields(), row.text())))));
     }
 }

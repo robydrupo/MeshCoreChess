@@ -19,7 +19,15 @@ final class FakeFrames {
     static final int RESP_CODE_CONTACT = 3;
     static final int RESP_CODE_END_OF_CONTACTS = 4;
     static final int RESP_CODE_SELF_INFO = 5;
+    static final int RESP_CODE_SENT = 6;
     static final int RESP_CODE_CURR_TIME = 9;
+    static final int RESP_CODE_NO_MORE_MESSAGES = 10;
+    static final int RESP_CODE_CONTACT_MSG_RECV_V3 = 16;
+    static final int PUSH_CODE_SEND_CONFIRMED = 0x82;
+    static final int PUSH_CODE_MSG_WAITING = 0x83;
+    static final int TXT_TYPE_PLAIN = 0;
+    /** Path byte of a received message that came direct (MyMesh.cpp:442). */
+    static final int PATH_DIRECT = 0xff;
     static final int RESP_CODE_DEVICE_INFO = 13;
 
     static final int ERR_CODE_UNSUPPORTED_CMD = 1;
@@ -49,8 +57,8 @@ final class FakeFrames {
     private FakeFrames() {
     }
 
-    /** Builds a frame from a codec-table meaning (frame name and fields). */
-    static byte[] fromMeaning(String name, Map<String, String> f) {
+    /** Builds a frame from a codec-table meaning (frame name, fields, and the quoted text if any). */
+    static byte[] fromMeaning(String name, Map<String, String> f, String text) {
         return switch (name) {
             case "ok" -> ok();
             case "error" -> error(Integer.parseInt(f.get("code")));
@@ -69,6 +77,14 @@ final class FakeFrames {
                     Long.parseLong(f.get("lastmod")));
             case "end_of_contacts" -> endOfContacts(Long.parseLong(f.get("lastmod")));
             case "curr_time" -> currTime(Long.parseLong(f.get("time")));
+            case "sent" -> sent(f.get("route").equals("flood"), Long.decode(f.get("ack")),
+                    Long.parseLong(f.get("timeout_ms")));
+            case "contact_message_v3" -> contactMessageV3(hex(f.get("from")), Double.parseDouble(f.get("snr")),
+                    f.get("path").equals("direct") ? PATH_DIRECT : Integer.parseInt(f.get("path")),
+                    Long.parseLong(f.get("timestamp")), text);
+            case "no_more_messages" -> noMoreMessages();
+            case "send_confirmed" -> sendConfirmed(Long.decode(f.get("ack")), Long.parseLong(f.get("round_trip_ms")));
+            case "message_waiting" -> messageWaiting();
             default -> throw new IllegalArgumentException("the fake radio does not send " + name);
         };
     }
@@ -166,6 +182,53 @@ final class FakeFrames {
         o.u8(RESP_CODE_CURR_TIME);
         o.u32(epochSeconds);
         return o.bytes();
+    }
+
+    /** RESP_CODE_SENT: flood flag, expected ACK, estimated timeout (MyMesh.cpp:1156-1160). */
+    static byte[] sent(boolean flood, long expectedAck, long timeoutMillis) {
+        Out o = new Out();
+        o.u8(RESP_CODE_SENT);
+        o.u8(flood ? 1 : 0);
+        o.u32(expectedAck);
+        o.u32(timeoutMillis);
+        return o.bytes();
+    }
+
+    /**
+     * RESP_CODE_CONTACT_MSG_RECV_V3, as queued for the app (queueMessage, MyMesh.cpp:427-454): SNR × 4, two reserved
+     * bytes, sender's 6-byte key prefix, path length (flood) or 0xff (direct), text type, timestamp, text.
+     */
+    static byte[] contactMessageV3(byte[] fromPrefix, double snr, int pathByte, long timestamp, String text) {
+        Out o = new Out();
+        o.u8(RESP_CODE_CONTACT_MSG_RECV_V3);
+        o.u8((int) (snr * 4));
+        o.u8(0);
+        o.u8(0);
+        o.raw(java.util.Arrays.copyOf(fromPrefix, 6));
+        o.u8(pathByte);
+        o.u8(TXT_TYPE_PLAIN);
+        o.u32(timestamp);
+        o.raw(text.getBytes(StandardCharsets.UTF_8));
+        return o.bytes();
+    }
+
+    /** RESP_CODE_NO_MORE_MESSAGES (MyMesh.cpp:1412). */
+    static byte[] noMoreMessages() {
+        return new byte[] {RESP_CODE_NO_MORE_MESSAGES};
+    }
+
+    /** PUSH_CODE_SEND_CONFIRMED: ACK, round trip in ms (processAck, MyMesh.cpp:413-417). */
+    static byte[] sendConfirmed(long ack, long roundTripMillis) {
+        Out o = new Out();
+        o.u8(PUSH_CODE_SEND_CONFIRMED);
+        o.u32(ack);
+        o.u32(roundTripMillis);
+        return o.bytes();
+    }
+
+    /** PUSH_CODE_MSG_WAITING, the "tickle" after a message is queued (MyMesh.cpp:456-460). */
+    static byte[] messageWaiting() {
+        return new byte[] {(byte) PUSH_CODE_MSG_WAITING};
     }
 
     /** Table vocabulary: {@code unknown} or {@code <n> hops, <s>-byte hash}, with the route as hex or "-". */

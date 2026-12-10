@@ -1,7 +1,14 @@
 package meshcorechess.fake;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Set;
 
 import meshcorechess.link.RadioLink;
 
@@ -16,6 +23,24 @@ public final class FakeRadio {
     public static final int FIRMWARE_VER_CODE = 14;
 
     private static final int CMD_APP_START = 1;
+    private static final int CMD_SEND_TXT_MSG = 2;
+    private static final int CMD_SYNC_NEXT_MESSAGE = 10;
+    private static final int ERR_CODE_NOT_FOUND = 2;
+
+    /** MyMesh.h:62. */
+    private static final int OFFLINE_QUEUE_SIZE = 16;
+    /** MyMesh.h:261. */
+    private static final int EXPECTED_ACK_TABLE_SIZE = 8;
+    /** MyMesh.cpp:108-111. */
+    private static final int SEND_TIMEOUT_BASE_MILLIS = 500;
+    private static final int DIRECT_SEND_PERHOP_FACTOR = 6;
+    private static final int DIRECT_SEND_PERHOP_EXTRA_MILLIS = 250;
+    /** BaseChatMesh.cpp:10. */
+    private static final int TXT_ACK_DELAY = 200;
+    /** Fictional: every packet takes 100 ms on air (the firmware asks the radio chip, getEstAirtimeFor). */
+    static final int AIRTIME_MILLIS = 100;
+    /** Fictional SNR of every received packet. */
+    private static final double SNR = 10.0;
     private static final int CMD_GET_CONTACTS = 4;
     private static final int CMD_GET_DEVICE_TIME = 5;
     private static final int CMD_DEVICE_QUERY = 22;
@@ -24,7 +49,13 @@ public final class FakeRadio {
     /** Fictional radio clock at the start of every test: 2026-01-01 00:00:00 UTC. */
     private static final long START_EPOCH_SECONDS = 1_767_225_600L;
 
-    private record FakeContact(String name, byte[] key, int type, long lastmod) {
+    private record FakeContact(String name, byte[] key, int type, long lastmod, boolean neighbour) {
+    }
+
+    /** One row of the expected-ACK table (MyMesh.cpp:1146-1151). */
+    private static final class ExpectedAck {
+        byte[] ack;
+        long sentMillis;
     }
 
     private final String name;
@@ -36,11 +67,23 @@ public final class FakeRadio {
     private int firmwareVersion = FIRMWARE_VER_CODE;
     private int refusalsLeft;
     private final List<Long> connectionAttemptTimes = new ArrayList<>();
+    private final SimulatedMesh mesh;
+    private final byte[] key;
+    private final ExpectedAck[] expectedAcks = new ExpectedAck[EXPECTED_ACK_TABLE_SIZE];
+    private int nextAckIdx;
+    private final List<byte[]> offlineQueue = new ArrayList<>();
+    private final Set<String> seenPackets = new HashSet<>();
 
     public FakeRadio(String name, VirtualScheduler scheduler, SimulatedMesh mesh) {
         this.name = name;
         this.scheduler = scheduler;
         this.startMillis = scheduler.nowMillis();
+        this.mesh = mesh;
+        this.key = FakeKeys.forName(name);
+        for (int i = 0; i < expectedAcks.length; i++) {
+            expectedAcks[i] = new ExpectedAck();
+        }
+        mesh.register(this, key);
     }
 
     /** Makes the radio report another firmware protocol version in DEVICE_INFO. */
@@ -68,7 +111,13 @@ public final class FakeRadio {
 
     public void addContact(String contactName) {
         contacts.add(new FakeContact(contactName, FakeKeys.forName(contactName), ADV_TYPE_CHAT,
-                START_EPOCH_SECONDS + contacts.size() + 1));
+                START_EPOCH_SECONDS + contacts.size() + 1, false));
+    }
+
+    /** A contact that is a direct neighbour: its route is known and has no hops. */
+    public void addNeighbour(String contactName) {
+        contacts.add(new FakeContact(contactName, FakeKeys.forName(contactName), ADV_TYPE_CHAT,
+                START_EPOCH_SECONDS + contacts.size() + 1, true));
     }
 
     /** The link the client uses to reach this radio. */
@@ -121,11 +170,128 @@ public final class FakeRadio {
                 mostRecent = Math.max(mostRecent, c.lastmod);
             }
             reply(FakeFrames.endOfContacts(mostRecent));
+        } else if (code == CMD_SEND_TXT_MSG && f.length >= 14) {
+            sendText(f);
+        } else if (code == CMD_SYNC_NEXT_MESSAGE) {
+            // MyMesh.cpp:1406-1414: oldest queued frame, or NO_MORE_MESSAGES
+            reply(offlineQueue.isEmpty() ? FakeFrames.noMoreMessages() : offlineQueue.remove(0));
         } else if (code == CMD_GET_DEVICE_TIME) {
             reply(FakeFrames.currTime(START_EPOCH_SECONDS + (scheduler.nowMillis() - startMillis) / 1000));
         } else {
             reply(FakeFrames.error(FakeFrames.ERR_CODE_UNSUPPORTED_CMD));
         }
+    }
+
+    /** CMD_SEND_TXT_MSG (MyMesh.cpp:1121-1165, BaseChatMesh::sendMessage 486-505). */
+    private void sendText(byte[] f) {
+        int txtType = f[1] & 0xff;
+        int attempt = f[2] & 0xff;
+        long timestamp = u32(f, 3);
+        FakeContact to = contactByPrefix(Arrays.copyOfRange(f, 7, 13));
+        if (to == null) {
+            reply(FakeFrames.error(ERR_CODE_NOT_FOUND));
+            return;
+        }
+        if (txtType != FakeFrames.TXT_TYPE_PLAIN) {
+            reply(FakeFrames.error(FakeFrames.ERR_CODE_UNSUPPORTED_CMD)); // the client only sends plain text
+            return;
+        }
+        String text = new String(f, 13, f.length - 13, StandardCharsets.UTF_8);
+        if (!to.neighbour) {
+            throw new UnsupportedOperationException("flood sending is not in the fake radio yet (MES-8)");
+        }
+        byte[] ack = ackHash(timestamp, attempt, text, key);
+        ExpectedAck row = expectedAcks[nextAckIdx];
+        row.ack = ack;
+        row.sentMillis = scheduler.nowMillis();
+        nextAckIdx = (nextAckIdx + 1) % EXPECTED_ACK_TABLE_SIZE;
+
+        int bytes = AirSize.dm(f.length - 13, attempt, 0, false);
+        if (mesh.transmit(scheduler.nowMillis(), name, "DM", "direct", bytes)) {
+            FakeRadio target = mesh.radio(to.key);
+            if (target != null) {
+                scheduler.schedule(AIRTIME_MILLIS, () -> target.receiveText(key, timestamp, attempt, text));
+            }
+        }
+        long estTimeout = SEND_TIMEOUT_BASE_MILLIS
+                + (long) (AIRTIME_MILLIS * DIRECT_SEND_PERHOP_FACTOR + DIRECT_SEND_PERHOP_EXTRA_MILLIS) * (0 + 1);
+        reply(FakeFrames.sent(false, u32(ack, 0), estTimeout));
+    }
+
+    /** A text message heard on air (BaseChatMesh::onPeerDataRecv 238-267, MyMesh::queueMessage 427-460). */
+    private void receiveText(byte[] fromKey, long timestamp, int attempt, String text) {
+        FakeContact from = contactByKey(fromKey);
+        if (from == null) {
+            return; // not a contact: cannot be decrypted, no ACK (Mesh.cpp:147-186)
+        }
+        String packetHash = HexFormat.of().formatHex(fromKey) + "/" + timestamp + "/" + attempt + "/" + text;
+        if (!seenPackets.add(packetHash)) {
+            return; // already seen (Mesh.cpp:94-142)
+        }
+        byte[] frame = FakeFrames.contactMessageV3(fromKey, SNR, FakeFrames.PATH_DIRECT, timestamp, text);
+        if (offlineQueue.size() < OFFLINE_QUEUE_SIZE) {
+            offlineQueue.add(frame);
+        } // else: full and no channel messages to evict: the new message is dropped (MyMesh.cpp:225-241)
+        if (app != null) {
+            reply(FakeFrames.messageWaiting());
+        }
+        byte[] ack = ackHash(timestamp, attempt, text, fromKey);
+        if (!from.neighbour) {
+            throw new UnsupportedOperationException("flood ACKs are not in the fake radio yet (MES-8)");
+        }
+        // sendAckTo, direct (BaseChatMesh.cpp:44-58); multi_acks is 0 by default (CommonCLI.h:47)
+        scheduler.schedule(TXT_ACK_DELAY, () -> {
+            if (mesh.transmit(scheduler.nowMillis(), name, "ACK", "direct", AirSize.ack(0, false))) {
+                FakeRadio sender = mesh.radio(fromKey);
+                if (sender != null) {
+                    scheduler.schedule(AIRTIME_MILLIS, () -> sender.receiveAck(ack));
+                }
+            }
+        });
+    }
+
+    /** processAck (MyMesh.cpp:404-425): a matching ACK is pushed once, then forgotten. */
+    private void receiveAck(byte[] ack) {
+        for (ExpectedAck row : expectedAcks) {
+            if (row.ack != null && Arrays.equals(row.ack, ack)) {
+                if (app != null) {
+                    reply(FakeFrames.sendConfirmed(u32(ack, 0), scheduler.nowMillis() - row.sentMillis));
+                }
+                row.ack = null;
+                return;
+            }
+        }
+    }
+
+    /** SHA-256(timestamp LE, attempt & 3, text, sender key)[0..4] (BaseChatMesh.cpp:466-473, 255). */
+    private static byte[] ackHash(long timestamp, int attempt, String text, byte[] senderKey) {
+        try {
+            MessageDigest d = MessageDigest.getInstance("SHA-256");
+            d.update(new byte[] {(byte) timestamp, (byte) (timestamp >> 8), (byte) (timestamp >> 16),
+                (byte) (timestamp >> 24), (byte) (attempt & 3)});
+            d.update(text.getBytes(StandardCharsets.UTF_8));
+            d.update(senderKey);
+            return Arrays.copyOf(d.digest(), 4);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private FakeContact contactByPrefix(byte[] prefix) {
+        for (FakeContact c : contacts) {
+            if (Arrays.equals(Arrays.copyOf(c.key, prefix.length), prefix)) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private FakeContact contactByKey(byte[] k) {
+        return contacts.stream().filter(c -> Arrays.equals(c.key, k)).findFirst().orElse(null);
+    }
+
+    private static long u32(byte[] b, int at) {
+        return (b[at] & 0xffL) | (b[at + 1] & 0xffL) << 8 | (b[at + 2] & 0xffL) << 16 | (b[at + 3] & 0xffL) << 24;
     }
 
     private void reply(byte[] frame) {
