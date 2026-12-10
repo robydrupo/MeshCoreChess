@@ -1,7 +1,5 @@
 package meshcorechess.link;
 
-import java.util.function.Consumer;
-
 /**
  * The connection to the companion radio: whole frames in both directions, no extra header (one BLE characteristic
  * value = one frame). The Bluetooth link and the test double both implement it; nothing above this interface knows
@@ -9,9 +7,27 @@ import java.util.function.Consumer;
  */
 public interface RadioLink {
 
-    /** Sends one frame to the radio. */
+    /** Opens the connection; the outcome and every frame from the radio arrive through {@code events}. */
+    void open(Events events);
+
+    /** Sends one frame to the radio. Only after {@link Events#opened()}. */
     void send(byte[] frame);
 
-    /** Sets who receives the frames coming from the radio. */
-    void onFrame(Consumer<byte[]> listener);
+    /** What the link reports. Calls may come from any thread. */
+    interface Events {
+
+        void opened();
+
+        void failed(Failure reason);
+
+        void frame(byte[] frame);
+    }
+
+    /** Why the connection could not be opened. */
+    enum Failure {
+        /** The radio is connected to another app (a companion radio takes one client at a time). */
+        BUSY,
+        /** The radio was not found or did not answer. */
+        NOT_FOUND
+    }
 }

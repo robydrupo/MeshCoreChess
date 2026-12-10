@@ -21,28 +21,81 @@ public final class Client {
     /** The protocol version this client speaks: 3 = messages with SNR (V3 frames). */
     static final int APP_PROTOCOL_VERSION = 3;
     static final String APP_NAME = "MeshCoreChess";
+    /** Oldest firmware protocol version the client accepts: companion 1.10 (owner's choice, MES-4). */
+    static final int MIN_FIRMWARE_VERSION = 8;
+
+    private enum State {
+        CONNECTING("Connecting"),
+        BUSY("Radio busy (another app is connected)"),
+        FIRMWARE_TOO_OLD("Radio firmware too old"),
+        CONNECTED("Connected");
+
+        final String text;
+
+        State(String text) {
+            this.text = text;
+        }
+    }
 
     private final RadioLink link;
     private final Scheduler scheduler;
     private final List<Contact> contacts = new ArrayList<>();
+    private State state = State.CONNECTING;
+    private final Backoff backoff = new Backoff();
 
     public Client(RadioLink link, Scheduler scheduler) {
         this.link = link;
         this.scheduler = scheduler;
-        link.onFrame(frame -> scheduler.post(() -> handle(frame)));
     }
 
     /** Starts talking to the radio: identifies the client and reads the radio's contacts. */
     public void connect() {
-        scheduler.post(() -> {
-            contacts.clear();
-            send(new Command.DeviceQuery(APP_PROTOCOL_VERSION));
+        scheduler.post(this::open);
+    }
+
+    private void open() {
+        link.open(new RadioLink.Events() {
+            @Override
+            public void opened() {
+                scheduler.post(Client.this::opened);
+            }
+
+            @Override
+            public void failed(RadioLink.Failure reason) {
+                scheduler.post(Client.this::openFailed);
+            }
+
+            @Override
+            public void frame(byte[] frame) {
+                scheduler.post(() -> handle(frame));
+            }
         });
+    }
+
+    private void openFailed() {
+        state = State.BUSY;
+        scheduler.schedule(backoff.next(), this::open);
+    }
+
+    private void opened() {
+        backoff.reset();
+        contacts.clear();
+        send(new Command.DeviceQuery(APP_PROTOCOL_VERSION));
     }
 
     /** The contacts read from the radio, in the radio's order. */
     public List<Contact> contacts() {
         return List.copyOf(contacts);
+    }
+
+    /** What the player is told about the connection. */
+    public String status() {
+        return state.text;
+    }
+
+    /** Whether a game can be started: connected to a radio the client supports. */
+    public boolean canStartGame() {
+        return state == State.CONNECTED;
     }
 
     private void send(Command command) {
@@ -56,7 +109,11 @@ public final class Client {
         } catch (FrameException e) {
             return; // a malformed frame is ignored; logging comes with the log story
         }
-        if (r instanceof Response.DeviceInfo) {
+        if (r instanceof Response.DeviceInfo d) {
+            if (d.firmwareVersion() < MIN_FIRMWARE_VERSION) {
+                state = State.FIRMWARE_TOO_OLD;
+                return;
+            }
             send(new Command.AppStart(APP_NAME));
         } else if (r instanceof Response.SelfInfo) {
             send(new Command.GetContacts());
@@ -64,6 +121,8 @@ public final class Client {
             contacts.add(new Contact(c.name(), c.publicKey()));
         } else if (r instanceof Response.EndOfContacts) {
             send(new Command.GetDeviceTime());
+        } else if (r instanceof Response.CurrTime) {
+            state = State.CONNECTED;
         }
     }
 }
