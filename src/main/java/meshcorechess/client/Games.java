@@ -146,6 +146,12 @@ final class Games {
         return g == null ? null : g.result;
     }
 
+    /** The delivery of my last move to this opponent, or null. */
+    Delivery myLast(String opponentName) {
+        Game g = game(opponentName);
+        return g == null ? null : g.myLast;
+    }
+
     MoveState myMoveState(String opponentName) {
         Game g = game(opponentName);
         return g == null || g.myLast == null ? null : g.myLast.state();

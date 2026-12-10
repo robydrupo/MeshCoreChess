@@ -26,6 +26,13 @@ final class Delivery {
         }
     }
 
+    /** The player pressed Retry on a message that was not delivered: a new sequence of attempts (§7.2). */
+    void retrying() {
+        if (state == MoveState.NOT_DELIVERED) {
+            state = MoveState.SENDING;
+        }
+    }
+
     /** The opponent's client processed it: their next message includes it (§5). */
     void seen() {
         state = MoveState.SEEN;

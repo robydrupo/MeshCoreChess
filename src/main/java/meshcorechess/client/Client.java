@@ -49,10 +49,41 @@ public final class Client {
     private long radioOffsetMillis;
     private long lastTimestamp;
     private boolean fetching;
-    /** Deliveries of texts handed to the radio, waiting for their SENT reply (replies come in order). */
-    private final java.util.ArrayDeque<Delivery> awaitingSent = new java.util.ArrayDeque<>();
-    /** Deliveries by the ACK the radio expects for them (from SENT). */
-    private final java.util.Map<Long, Delivery> byAck = new java.util.HashMap<>();
+    /** ACK wait per attempt on top of the radio's est_timeout (protocol §10). */
+    static final long ACK_MARGIN_MILLIS = 2_000;
+    /** Wait before repeating an attempt the radio refused (protocol §7.1, §10). */
+    static final long ERROR_RETRY_MILLIS = 5_000;
+    /** Repeats of a refused attempt; one more refusal and the message is not delivered (owner's choice, MES-9). */
+    static final int ERROR_RETRIES = 3;
+    /** The last attempt (attempts 0-3, never above 3: protocol §2, §7.1). */
+    static final int LAST_ATTEMPT = 3;
+
+    /** One message being sent, through its attempts (protocol §7.1). */
+    private static final class Sending {
+        final Contact to;
+        final String text;
+        final Delivery delivery;
+        int attempt;
+        int errors;
+        boolean flooded;
+        boolean done;
+        Scheduler.Cancellable timer;
+
+        Sending(Contact to, String text) {
+            this.to = to;
+            this.text = text;
+            this.delivery = new Delivery();
+        }
+    }
+
+    /** Marks a CMD_RESET_PATH waiting for its reply. */
+    private static final Object RESET = new Object();
+
+    /** Commands waiting for their reply, in order (the radio replies in order): a Sending or RESET. */
+    private final java.util.ArrayDeque<Object> awaitingReply = new java.util.ArrayDeque<>();
+    /** Messages by every ACK the radio expects for one of their attempts (from SENT). */
+    private final java.util.Map<Long, Sending> byAck = new java.util.HashMap<>();
+    private final java.util.Map<Delivery, Sending> sendings = new java.util.IdentityHashMap<>();
 
     public Client(RadioLink link, Scheduler scheduler) {
         this(link, scheduler, new java.security.SecureRandom());
@@ -170,6 +201,25 @@ public final class Client {
     }
 
     /** How the game with this opponent ended, e.g. "Draw by stalemate", or null while it goes on. */
+    /** Whether the player can send their last message to {@code opponent} again (protocol §7.2). */
+    public boolean canRetry(String opponent) {
+        Delivery d = games.myLast(opponent);
+        return d != null && d.state() == MoveState.NOT_DELIVERED;
+    }
+
+    /** Sends the last message to {@code opponent} again, as a new sequence of attempts (protocol §7.2). */
+    public void retry(String opponent) {
+        if (!canRetry(opponent)) {
+            return;
+        }
+        Sending s = sendings.get(games.myLast(opponent));
+        s.delivery.retrying();
+        s.done = false;
+        s.attempt = 0;
+        s.errors = 0;
+        attempt(s);
+    }
+
     public String result(String opponent) {
         return games.result(opponent);
     }
@@ -184,12 +234,39 @@ public final class Client {
      * mesh never drops it as already seen (protocol §2, §7.1).
      */
     private Delivery sendText(Contact to, String text) {
+        Sending s = new Sending(to, text);
+        sendings.put(s.delivery, s);
+        attempt(s);
+        return s.delivery;
+    }
+
+    private void attempt(Sending s) {
         long now = (scheduler.nowMillis() + radioOffsetMillis) / 1000;
         lastTimestamp = Math.max(now, lastTimestamp + 1);
-        Delivery d = new Delivery();
-        awaitingSent.add(d);
-        send(new Command.SendText(Arrays.copyOf(to.publicKey(), 6), 0, 0, lastTimestamp, text));
-        return d;
+        awaitingReply.add(s);
+        send(new Command.SendText(Arrays.copyOf(s.to.publicKey(), 6), 0, s.attempt, lastTimestamp, s.text));
+    }
+
+    /** No ACK in time: the next attempt; the last one floods after forgetting the path (protocol §7.1). */
+    private void timedOut(Sending s) {
+        if (s.done) {
+            return;
+        }
+        if (s.attempt == LAST_ATTEMPT) {
+            giveUp(s);
+            return;
+        }
+        s.attempt++;
+        if (s.attempt == LAST_ATTEMPT && !s.flooded) {
+            awaitingReply.add(RESET);
+            send(new Command.ResetPath(s.to.publicKey()));
+        }
+        attempt(s);
+    }
+
+    private void giveUp(Sending s) {
+        s.done = true;
+        s.delivery.gaveUp();
     }
 
     private Contact contactByPrefix(byte[] prefix) {
@@ -238,14 +315,37 @@ public final class Client {
         } else if (r instanceof Response.NoMoreMessages) {
             fetching = false;
         } else if (r instanceof Response.Sent sent) {
-            Delivery d = awaitingSent.poll();
-            if (d != null) {
-                byAck.put(sent.expectedAck(), d);
+            if (awaitingReply.poll() instanceof Sending s) {
+                s.errors = 0;
+                s.flooded = sent.flood();
+                byAck.put(sent.expectedAck(), s);
+                if (!s.done) {
+                    s.timer = scheduler.schedule(sent.timeoutMillis() + ACK_MARGIN_MILLIS, () -> timedOut(s));
+                }
+            }
+        } else if (r instanceof Response.Ok) {
+            awaitingReply.poll(); // RESET_PATH done
+        } else if (r instanceof Response.Error) {
+            if (awaitingReply.poll() instanceof Sending s && !s.done) {
+                // e.g. ERR_CODE_TABLE_FULL: wait and repeat the same attempt (protocol §7.1)
+                if (++s.errors > ERROR_RETRIES) {
+                    giveUp(s);
+                } else {
+                    scheduler.schedule(ERROR_RETRY_MILLIS, () -> {
+                        if (!s.done) {
+                            attempt(s);
+                        }
+                    });
+                }
             }
         } else if (r instanceof Response.SendConfirmed c) {
-            Delivery d = byAck.remove(c.ack());
-            if (d != null) {
-                d.confirmed();
+            Sending s = byAck.get(c.ack()); // an ACK for any attempt means delivered (protocol §7.1)
+            if (s != null) {
+                s.delivery.confirmed();
+                if (!s.done) {
+                    s.done = true;
+                    s.timer.cancel();
+                }
             }
         }
     }
