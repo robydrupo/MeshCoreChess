@@ -81,3 +81,52 @@ tasks.register<Test>("radioTest") {
         showStandardStreams = true
     }
 }
+
+// An installer with its own Java runtime, for the system this runs on (jpackage cannot build for another one):
+// .dmg on macOS, .msi on Windows (needs the WiX Toolset), .deb on Linux. Output in build/installer. (MES-18)
+val appVersion = "1.0.0"
+tasks.register("packageApp") {
+    group = "distribution"
+    description = "Builds an installer for this system with jpackage."
+    dependsOn("installDist")
+    val launcher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
+    doLast {
+        val bin = launcher.get().metadata.installationPath.file("bin").asFile
+        val os = System.getProperty("os.name").lowercase()
+        val exe = if (os.startsWith("windows")) "jpackage.exe" else "jpackage"
+        val jpackage = File(bin, exe).absolutePath
+        val lib = layout.buildDirectory.dir("install/meshcorechess/lib").get().asFile
+        val out = layout.buildDirectory.dir("installer").get().asFile
+        out.deleteRecursively()
+        val mainJar = lib.listFiles()!!.first { it.name.startsWith("meshcorechess") }.name
+        val common = listOf(
+            "--name", "MeshCore Chess", "--app-version", appVersion, "--vendor", "MeshCore Chess",
+            "--description", "Chess over MeshCore direct messages",
+            "--input", lib.absolutePath, "--main-jar", mainJar, "--main-class", "meshcorechess.Main",
+            "--dest", out.absolutePath)
+        fun run(args: List<String>) {
+            val p = ProcessBuilder(listOf(jpackage) + args).inheritIO().start()
+            check(p.waitFor() == 0) { "jpackage failed" }
+        }
+        when {
+            os.startsWith("mac") -> {
+                // macOS asks before an app uses Bluetooth, and stops an app that does not say why.
+                val image = File(out, "image")
+                run(common.map { if (it == out.absolutePath) image.absolutePath else it } +
+                    listOf("--type", "app-image", "--mac-package-identifier", "meshcorechess.app"))
+                val app = File(image, "MeshCore Chess.app")
+                val plist = File(app, "Contents/Info.plist").absolutePath
+                val why = "MeshCore Chess talks to your MeshCore radio over Bluetooth."
+                check(ProcessBuilder("/usr/libexec/PlistBuddy", "-c",
+                    "Add :NSBluetoothAlwaysUsageDescription string $why", plist).inheritIO().start()
+                    .waitFor() == 0)
+                run(listOf("--type", "dmg", "--app-image", app.absolutePath, "--name", "MeshCore Chess",
+                    "--app-version", appVersion, "--dest", out.absolutePath))
+            }
+            os.startsWith("windows") -> run(common + listOf("--type", "msi", "--win-menu", "--win-shortcut",
+                "--win-dir-chooser"))
+            else -> run(common + listOf("--type", "deb", "--linux-shortcut"))
+        }
+        println("Installer in " + out.absolutePath)
+    }
+}
