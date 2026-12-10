@@ -103,10 +103,13 @@ tasks.register("packageApp") {
         val out = layout.buildDirectory.dir("installer").get().asFile
         out.deleteRecursively()
         val mainJar = lib.listFiles()!!.first { it.name.startsWith("meshcorechess") }.name
+        // icons made from packaging/icon/icon-1024.png (see packaging/icon/README.md)
+        val iconType = if (os.startsWith("mac")) "icns" else if (os.startsWith("windows")) "ico" else "png"
         val common = listOf(
             "--name", "MeshCore Chess", "--app-version", appVersion, "--vendor", "MeshCore Chess",
             "--description", "Chess over MeshCore direct messages",
             "--input", lib.absolutePath, "--main-jar", mainJar, "--main-class", "meshcorechess.Main",
+            "--icon", file("packaging/icon/MeshCoreChess." + iconType).absolutePath,
             "--dest", out.absolutePath)
         fun run(args: List<String>) {
             val p = ProcessBuilder(listOf(jpackage) + args).inheritIO().start()

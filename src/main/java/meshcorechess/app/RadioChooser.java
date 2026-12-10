@@ -65,6 +65,7 @@ final class RadioChooser {
     }
 
     void show() {
+        AppIcon.applyTo(frame);
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
         scan();

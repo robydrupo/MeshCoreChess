@@ -62,6 +62,7 @@ public final class App {
                 new FileGameStore(folder.resolve("games")), log);
         ChessWindow window = new ChessWindow(client, "MeshCore Chess");
         window.setJMenuBar(helpMenu(window, folder));
+        AppIcon.applyTo(window);
         window.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         window.setLocationRelativeTo(null);
         window.setVisible(true);
