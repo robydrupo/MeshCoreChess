@@ -356,9 +356,14 @@ final class Games {
             }
             if (d.action() == GameMessage.DrawAction.OFFER && d.ply() == g.ply) {
                 g.theirOffer = d.ply();
-            } else if (d.action() == GameMessage.DrawAction.ACCEPT && g.myOffer != null && d.ply() == g.myOffer
-                    && d.ply() == g.ply) {
-                g.result = DRAW_BY_AGREEMENT;
+            } else if (d.action() == GameMessage.DrawAction.ACCEPT && g.myOffer != null && d.ply() == g.myOffer) {
+                if (d.ply() == g.ply - 1 && g.mine(g.ply)) {
+                    g.takeBack(); // §6.2: accepted while my next move was on its way: the draw stands
+                }
+                if (d.ply() == g.ply) {
+                    g.result = DRAW_BY_AGREEMENT;
+                    g.endPly = d.ply();
+                }
             } else if (d.action() == GameMessage.DrawAction.DECLINE && g.myOffer != null && d.ply() == g.myOffer) {
                 g.myOffer = null;
                 notices.add(from.name() + " declined the draw");
