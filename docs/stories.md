@@ -215,6 +215,11 @@ Integration: crossings built with scripted delays so both messages are on air at
 - From story 8: a draw offer made while a move is still sending waits for it (one message in flight per game).
 - From story 7: the scripted 300-ply game gains draw offers; every DM is still 22 bytes.
 
+Decisions (owner): abandon is `R` on air (the opponent sees the resignation); the abandoner's client removes the
+game, so a move that crossed the `R` gets "game not found". A move that loses a crossing is shown on both sides as
+"not counted". A message waiting behind one that ends "Not delivered" goes after Retry. Draw offers: either player,
+either turn, one open offer, lapsing at the next move; a decline shows "Colle declined the draw".
+
 ### 11. Nudge
 
 Scenarios (one per row of the table in §7.4)
