@@ -22,3 +22,7 @@ Feature: Resign, draw, abandon
     When Rocca resigns while Colle's move is on its way
     Then both see "Colle wins by resignation"
     And Colle's move is shown but not counted
+
+  Scenario: A draw acceptance crosses a move
+    When Colle accepts Rocca's draw offer while Rocca's next move is on its way
+    Then both see "Draw by agreement"

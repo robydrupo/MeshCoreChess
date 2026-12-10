@@ -77,6 +77,18 @@ public class EndingSteps {
         world.letMessagesTravel();
     }
 
+    @When("{word} accepts {word}'s draw offer while {word}'s next move is on its way")
+    public void acceptsWhileMoveOnItsWay(String who, String offerer, String alsoOfferer) {
+        offersDraw(offerer);
+        assertTrue(world.player(who).client().drawOffered(offerer), who + " sees the offer");
+        assertTrue(new PlaySteps(world).play(offerer, "g1-f3"), offerer + " moves");
+        world.player(who).client().acceptDraw(offerer);
+        world.letMessagesTravel();
+        for (Player p : world.players.values()) {
+            assertEquals("g1-f3", p.client().notCounted(opponent(p.name())), p.name() + ": the move is not counted");
+        }
+    }
+
     @Then("{word}'s move is shown but not counted")
     public void shownNotCounted(String mover) {
         for (Player p : world.players.values()) {
