@@ -33,8 +33,9 @@ public class RetrySteps {
     public void playsAMove(String who) {
         world.airMark = world.mesh.airLog().size();
         Player p = world.player(who);
-        String move = p.client().games().get(0).yourColour() == meshcorechess.game.GameMessage.Colour.WHITE
-                && p.client().lastMove(opponent(who)) == null ? "e2-e4" : "g1-f3";
+        boolean white = p.client().games().get(0).yourColour() == meshcorechess.game.GameMessage.Colour.WHITE;
+        String move = !white ? "e7-e5" // Black's first move (MES-14, owner's OK)
+                : p.client().lastMove(opponent(who)) == null ? "e2-e4" : "g1-f3";
         assertTrue(new PlaySteps(world).play(who, move), who + " may play " + move);
         world.letMessagesTravel();
     }
