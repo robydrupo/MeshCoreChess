@@ -259,6 +259,11 @@ public final class Client {
         return games.notCounted(opponent);
     }
 
+    /** Leaves the game with {@code opponent} for good: R on air, and the game is removed here (protocol §8.3). */
+    public void abandon(String opponent) {
+        games.abandon(opponent);
+    }
+
     /** Resigns the game with {@code opponent} (protocol §8.3). */
     public void resign(String opponent) {
         games.resign(opponent);

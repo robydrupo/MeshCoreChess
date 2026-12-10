@@ -194,6 +194,16 @@ final class Games {
         return g != null && g.result == null && g.myOffer != null && g.myOffer == g.ply;
     }
 
+    /** §8.3: R so the opponent knows, then the game is gone here; later messages get "game not found". */
+    void abandon(String opponentName) {
+        Game g = game(opponentName);
+        if (g == null) {
+            return;
+        }
+        resign(opponentName);
+        games.remove(g);
+    }
+
     /** §8.3: the resigner's game is over at once, the opponent's when R arrives. */
     void resign(String opponentName) {
         Game g = game(opponentName);
