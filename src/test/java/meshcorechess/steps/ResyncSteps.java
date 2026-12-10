@@ -54,6 +54,34 @@ public class ResyncSteps {
         assertFalse(world.player(who).client().canNudge(opponent(who)), "no nudge on a frozen board");
     }
 
+    @When("{word} asks for {word}'s board")
+    public void asksForBoard(String who, String other) {
+        world.airMark = world.mesh.airLog().size();
+        world.player(who).client().askForBoard(other);
+        world.letMessagesTravel();
+    }
+
+    /** Same position, nothing frozen, and the next move goes through without a new alarm. */
+    @Then("both continue from {word}'s position")
+    public void bothContinue(String owner) {
+        String asker = opponent(owner);
+        var ownerClient = world.player(owner).client();
+        var askerClient = world.player(asker).client();
+        assertEquals(ownerClient.position(asker), askerClient.position(owner), "the same board");
+        assertFalse(askerClient.boardFrozen(owner), asker + " can play again");
+        int notices = askerClient.notices().size();
+        assertTrue(new PlaySteps(world).play(owner, "g1-f3"), owner + " moves on");
+        world.letMessagesTravel();
+        assertEquals("g1-f3", askerClient.lastMove(owner), asker + " takes it");
+        assertEquals(notices, askerClient.notices().size(), "no new alarm: the checksums agree again");
+    }
+
+    @Then("{word} is told that repetitions before this point are not counted")
+    public void toldRepetitions(String who) {
+        assertTrue(world.player(who).client().notices().contains("Repetitions before this point are not counted"),
+                who + " sees " + world.player(who).client().notices());
+    }
+
     /** A second radio with the sender's key sends one text, then is switched off. */
     void fromOldInstall(String keyOwner, String to, String text) {
         String name = keyOwner + " (old install)";

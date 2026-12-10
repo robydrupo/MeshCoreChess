@@ -9,3 +9,9 @@ Feature: Boards differ
     Then Colle's board is unchanged and frozen
     And Colle sees "Your board differs from Rocca's"
     And Colle's client sends nothing on its own
+
+  Scenario: Take the opponent's board
+    Given Colle sees "Your board differs from Rocca's"
+    When Colle asks for Rocca's board
+    Then both continue from Rocca's position
+    And Colle is told that repetitions before this point are not counted
