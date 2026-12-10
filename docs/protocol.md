@@ -101,6 +101,9 @@ c_F    = SHA-256( "MCCF" | GG | SS | board )                after a full-state r
 CC     = first 12 bits of the current hash, as 2 digits     (byte0 << 4) | (byte1 >> 4)
 ```
 
+`GG`, `SS`, `move` and `board` are hashed as the ASCII characters sent on air: for e2-e4, `move` is `Mc-`. `col` is
+`w` or `b`. `|` means plain concatenation, no separators.
+
 Because each hash includes the previous one, `CC` covers **the whole history**, not just the position: two clients
 that agree on `SS` and `CC` have played the same game. The chance that two different histories share a `CC` is 1 in
 4096 per message, and a difference that slips through is caught at the next message with probability 4095/4096.
