@@ -1,0 +1,8 @@
+Feature: Resign, draw, abandon
+  Endings that a player chooses. When two messages cross on the air, both clients apply the same rule (the lower
+  ply wins), so the result is the same on both sides (protocol §6.2, §8.3). The players' radios are neighbours that
+  have each other as contacts; Rocca plays White.
+
+  Scenario: Resign
+    When Rocca resigns
+    Then both see "Colle wins by resignation"
