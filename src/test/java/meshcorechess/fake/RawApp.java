@@ -38,6 +38,14 @@ public final class RawApp implements RadioLink.Events {
         link.send(b.toByteArray());
     }
 
+    /** CMD_RESET_PATH: [13, full public key 32] (MyMesh.cpp:1308-1318). */
+    public void resetPath(String contact) {
+        byte[] f = new byte[33];
+        f[0] = 13;
+        System.arraycopy(FakeKeys.forName(contact), 0, f, 1, 32);
+        link.send(f);
+    }
+
     /** CMD_SYNC_NEXT_MESSAGE (MyMesh.cpp:1406). */
     public void syncNext() {
         link.send(new byte[] {10});
