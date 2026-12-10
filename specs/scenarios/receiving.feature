@@ -7,3 +7,8 @@ Feature: Receiving
     When the same move arrives again
     Then Colle's board is unchanged
     And Colle sends nothing
+
+  Scenario: A move for a game I don't know
+    When Colle receives a move for a game Colle doesn't have
+    Then Colle replies "game not found" once
+    And further messages for that game get no reply for an hour

@@ -9,6 +9,8 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import meshcorechess.fake.AirPacket;
+import meshcorechess.game.GameCodec;
+import meshcorechess.game.GameMessage;
 
 /** Steps for receiving (specs/scenarios/receiving.feature, MES-10). */
 public class ReceiveSteps {
@@ -55,6 +57,42 @@ public class ReceiveSteps {
     public void sendsNothing(String who) {
         assertEquals(List.of(), onAir().stream().filter(a -> a.from().equals(who) && !a.kind().equals("ACK"))
                 .map(a -> a.kind() + " " + a.route()).toList(), "only the radio's ACKs");
+    }
+
+    /** Rocca is played by a script that sends raw game messages and answers nothing. */
+    @When("{word} receives a move for a game {word} doesn't have")
+    public void moveForUnknownGame(String who, String alsoWho) {
+        world.scripts.put(opponent(who), (from, text) -> null);
+        world.players("Rocca", "Colle");
+        receiver = who;
+        world.airMark = world.mesh.airLog().size();
+        sendStaleMove(5);
+    }
+
+    @Then("{word} replies {string} once")
+    public void repliesOnce(String who, String what) {
+        assertEquals("game not found", what, "the only reply this step knows");
+        assertEquals(List.of(GameCodec.encode(new GameMessage.Close(STALE_GAME, GameMessage.CloseReason.UNKNOWN_GAME))),
+                world.scripted.get(opponent(who)).received());
+    }
+
+    @Then("further messages for that game get no reply for an hour")
+    public void noFurtherReplyForAnHour() {
+        for (int i = 0; i < 5; i++) {
+            world.scheduler.advance(10 * 60_000); // one every 10 minutes: 50 minutes in all
+            sendStaleMove(7 + 2 * i);
+        }
+        assertEquals(1, world.scripted.get(opponent(receiver)).received().size(),
+                "still one reply: " + world.scripted.get(opponent(receiver)).received());
+        assertEquals(List.of(), world.player(receiver).client().games(), "no game appeared");
+    }
+
+    private static final String STALE_GAME = "Zz";
+
+    private void sendStaleMove(int ply) {
+        String text = GameCodec.encode(new GameMessage.Move(STALE_GAME, ply, 12, 28, (char) 0, "AA", false));
+        world.scripted.get(opponent(receiver)).send(receiver, text);
+        world.letMessagesTravel();
     }
 
     private List<AirPacket> onAir() {
