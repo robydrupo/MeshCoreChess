@@ -325,3 +325,11 @@ two game panels (headless); a smoke test builds the window without showing it; `
   Tagged `@radio`, run by hand, minimal transmissions, only with an explicit go.
 - Confirm on air (§12): one-block size, ACK of a retried attempt, `est_timeout`.
 - `jpackage` builds for the three systems.
+
+  **Decisions (MES-18):** SimpleJavaBLE 1.4.0 (BUSL-1.1; 1.5.0+ is NCSL-1.0, check before upgrading), used only in
+  `meshcorechess.ble` behind a small `BlePeripheral` seam. Writes with response (the radio's RX accepts only that).
+  At start the app scans 5 s for "MeshCore-…" devices (the firmware's default Bluetooth name) and connects at once
+  when there is exactly one; otherwise the player picks, optionally from all devices. Nothing about the radio is
+  saved. Games and log in the system's app folder; log capped at 1 MB with one older copy. `./gradlew radioTest`:
+  without `-Psend=yes` nothing goes on air; with it, 3 messages in all; block size only with a second radio
+  (`-Plistener`). `./gradlew packageApp`: one installer per system, built on that system, unsigned.
