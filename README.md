@@ -11,7 +11,7 @@ every failure case are in [docs/protocol.md](docs/protocol.md).
 
 ## Use
 
-You need Java 17 (Gradle downloads it if missing) and a companion radio with firmware 1.10 or later. Disconnect the
+You need Java 17; Gradle downloads one if it finds none and a companion radio with firmware 1.10 or later. Disconnect the
 phone app from the radio first: it accepts one Bluetooth client at a time.
 
 ```
