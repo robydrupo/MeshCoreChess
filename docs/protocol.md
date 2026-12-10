@@ -315,7 +315,10 @@ equal `SS`, the one from the player whose key prefix is lower. Both clients appl
 
 Preconditions, checked by the client before an invite is sent: both radios have each other as contacts (we can only
 check our own side: if theirs is missing, the invite is never ACKed), there is no running game with this contact
-(one game per opponent in v1), and the player chose a colour.
+(one running game per opponent in v1), and the player chose a colour. A finished game stays to be reviewed until the
+player closes it (nothing is sent); a new invite with the same player closes it on the inviter's side, and accepting
+closes it on the other side. The new game ID always differs from the finished game's, or the invite would be taken
+for a late copy of the old one (6.1). Only contacts of type chat (people) can be invited (MES-20).
 
 ```
 Rocca (White)                                     Colle (Black)

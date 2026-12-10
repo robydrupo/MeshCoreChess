@@ -40,6 +40,8 @@ window. Nothing goes near a real radio.
 - [ ] Resign: both see "<winner> wins by resignation"; the buttons switch off.
 - [ ] Checkmate (e.g. f3, e5, g4, Qh4): both see "Checkmate, Black wins".
 - [ ] Chat: a line typed in one window appears in the other.
+- [ ] After the game, Close game clears Rocca's board (Colle keeps theirs until closing); Invite as White starts a
+  rematch, accepted in Colle's window.
 
 ## Log (real app, `./gradlew run`)
 

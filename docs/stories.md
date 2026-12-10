@@ -344,3 +344,14 @@ two game panels (headless); a smoke test builds the window without showing it; `
   **Decisions (MES-19):** moves may be logged (owner); names in results become "the opponent" / "the player"; chat
   only by its size. The first scenario starts a fresh game so e2-e4 is ply 1 (owner's fix). Protocol §11 and
   `CLAUDE.md` say moves may be logged.
+
+### 19. After a game
+
+- A finished game stays read-only until the player presses Close game (removed here, nothing sent).
+- A rematch with the same player: inviting or accepting closes the finished game; the new game ID never equals the
+  old one. One running game per opponent stays.
+- Only people (contact type chat) are listed for invites.
+- Scenarios: `after-a-game.feature`; integration `AfterGameTest`; window test in `PlayThroughTheWindowTest`.
+
+  **Decisions (MES-20):** contacts of other types are dropped when read, so their messages are ignored like any
+  unknown node's. Protocol §8.1 updated.
