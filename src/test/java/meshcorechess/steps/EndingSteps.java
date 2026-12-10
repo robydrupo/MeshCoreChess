@@ -18,6 +18,13 @@ public class EndingSteps {
         world.letMessagesTravel();
     }
 
+    @When("{word} offers a draw")
+    public void offersDraw(String who) {
+        startGameIfNone();
+        world.player(who).client().offerDraw(opponent(who));
+        world.letMessagesTravel();
+    }
+
     /** A game where Rocca (White) has played e2-e4 and Colle e7-e5: Rocca is to move. */
     void startGameIfNone() {
         world.players("Rocca", "Colle");

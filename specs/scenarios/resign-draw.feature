@@ -6,3 +6,8 @@ Feature: Resign, draw, abandon
   Scenario: Resign
     When Rocca resigns
     Then both see "Colle wins by resignation"
+
+  Scenario: Draw offer accepted
+    When Rocca offers a draw
+    And Colle accepts
+    Then both see "Draw by agreement"
