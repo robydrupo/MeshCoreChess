@@ -155,6 +155,16 @@ public final class FakeRadio implements SimulatedMesh.Node {
                 START_EPOCH_SECONDS + contacts.size() + 1, List.copyOf(path)));
     }
 
+    /** The stored route to an existing contact now goes through these repeaters, in order from this radio. */
+    public void setRoute(String contactName, String... repeaters) {
+        FakeContact c = contactByKey(FakeKeys.forName(contactName));
+        List<Byte> path = new ArrayList<>();
+        for (String r : repeaters) {
+            path.add(FakeKeys.forName(r)[0]);
+        }
+        c.outPath = List.copyOf(path);
+    }
+
     /** The next {@code n} sends are refused with ERR_CODE_TABLE_FULL (no packet free, MyMesh.cpp:1144-1145). */
     public void failNextSends(int n) {
         this.failingSends = n;

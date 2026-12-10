@@ -13,3 +13,9 @@ Feature: Reliable sending
     When Rocca plays a move
     Then Rocca sees "Delivered"
     And Colle sees the move once
+
+  Scenario: The direct path is broken
+    Given the repeater on the path between Rocca and Colle is gone
+    When Rocca plays a move
+    Then the last try floods and Rocca sees "Delivered"
+    And Rocca's next move uses the new path

@@ -9,6 +9,7 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import meshcorechess.fake.AirPacket;
+import meshcorechess.fake.FakeRepeater;
 
 /** Steps for retries (specs/scenarios/retries.feature, MES-9). */
 public class RetrySteps {
@@ -42,6 +43,42 @@ public class RetrySteps {
     public void nextMessageLost(String who) {
         new PlaySteps(world).playingGame("Rocca", "Colle", "Kq", "Rocca");
         world.mesh.dropNext(who, "DM");
+    }
+
+    /**
+     * Rocca and Colle out of range of each other, linked by two repeaters out of range of each other; both radios'
+     * routes go through Repeater A, which then leaves the mesh.
+     */
+    @Given("the repeater on the path between Rocca and Colle is gone")
+    public void repeaterGone() {
+        new PlaySteps(world).playingGame("Rocca", "Colle", "Kq", "Rocca");
+        new FakeRepeater("Repeater A", world.scheduler, world.mesh);
+        new FakeRepeater("Repeater B", world.scheduler, world.mesh);
+        world.mesh.outOfRange("Rocca", "Colle");
+        world.mesh.outOfRange("Repeater A", "Repeater B");
+        world.player("Rocca").radio().setRoute("Colle", "Repeater A");
+        world.player("Colle").radio().setRoute("Rocca", "Repeater A");
+        world.mesh.remove("Repeater A");
+    }
+
+    @Then("the last try floods and {word} sees {string}")
+    public void lastTryFloods(String who, String state) {
+        world.scheduler.advance(ALL_ATTEMPTS_MILLIS);
+        List<String> routes = sent(who, "DM").stream().map(AirPacket::route).toList();
+        assertEquals(List.of("direct", "direct", "direct", "flood"), routes, who + "'s tries");
+        assertEquals(state, world.player(who).client().myMoveState(opponent(who)).label());
+    }
+
+    @Then("{word}'s next move uses the new path")
+    public void nextMoveUsesTheNewPath(String who) {
+        assertTrue(new PlaySteps(world).play(opponent(who), "e7-e5"), "the opponent answers");
+        world.letMessagesTravel();
+        playsAMove(who);
+        List<String> log = world.mesh.airLog().subList(world.airMark, world.mesh.airLog().size()).stream()
+                .map(a -> a.from() + " " + a.kind() + " " + a.route()).toList();
+        assertEquals(List.of(who + " DM direct", "Repeater B DM direct"), log.subList(0, 2),
+                "one try, through Repeater B: " + log);
+        assertEquals("Delivered", world.player(who).client().myMoveState(opponent(who)).label());
     }
 
     @Then("{word} sees the move once")
