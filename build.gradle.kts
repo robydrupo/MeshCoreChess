@@ -36,6 +36,11 @@ application {
     mainClass = "meshcorechess.Main"
 }
 
+val appVersion = "1.0.0"
+tasks.jar {
+    manifest { attributes("Implementation-Title" to "MeshCore Chess", "Implementation-Version" to appVersion) }
+}
+
 tasks.test {
     useJUnitPlatform {
         excludeTags("radio")
@@ -84,7 +89,6 @@ tasks.register<Test>("radioTest") {
 
 // An installer with its own Java runtime, for the system this runs on (jpackage cannot build for another one):
 // .dmg on macOS, .msi on Windows (needs the WiX Toolset), .deb on Linux. Output in build/installer. (MES-18)
-val appVersion = "1.0.0"
 tasks.register("packageApp") {
     group = "distribution"
     description = "Builds an installer for this system with jpackage."
