@@ -8,3 +8,8 @@ Feature: Opponent heard again
     When Rocca's radio hears Colle's advert
     Then the move is sent again
     And Rocca sees "Delivered"
+
+  Scenario: The opponent is heard often
+    Given Rocca's move is "Not delivered"
+    When Rocca's radio hears Colle twice within 5 minutes
+    Then the move is sent again only once
