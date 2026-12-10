@@ -1,0 +1,72 @@
+package meshcorechess.steps;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import io.cucumber.java.en.Then;
+import io.cucumber.java.en.When;
+import meshcorechess.fake.FakeRadio;
+import meshcorechess.fake.RawApp;
+import meshcorechess.game.GameCodec;
+import meshcorechess.game.GameMessage;
+
+/** Steps for boards that differ (specs/scenarios/boards-differ.feature, MES-13). */
+public class ResyncSteps {
+
+    private static final int A1 = 0, A5 = 32;
+
+    private final World world;
+
+    public ResyncSteps(World world) {
+        this.world = world;
+    }
+
+    /** After 1.e4 e5, Rocca's old install sends Colle ply 3 as a1-a5 (a rook jumping its own pawn). */
+    @When("{word} receives a move that is illegal on {word}'s board")
+    public void receivesIllegalMove(String who, String alsoWho) {
+        String sender = opponent(who);
+        PlaySteps play = new PlaySteps(world);
+        play.playingGame(sender, who, "Kq", sender);
+        play.play(sender, "e2-e4");
+        world.letMessagesTravel();
+        play.play(who, "e7-e5");
+        world.letMessagesTravel();
+        fromOldInstall(sender, who, GameCodec.encode(new GameMessage.Move("Kq", 3, A1, A5, (char) 0, "AA", false)));
+        world.airMark = world.mesh.airLog().size();
+    }
+
+    @Then("{word}'s board is unchanged and frozen")
+    public void unchangedAndFrozen(String who) {
+        var c = world.player(who).client();
+        String other = opponent(who);
+        assertEquals("e7-e5", c.lastMove(other), "unchanged");
+        assertTrue(c.boardFrozen(other), "frozen");
+    }
+
+    @Then("{word}'s client sends nothing on its own")
+    public void sendsNothingOnItsOwn(String who) {
+        world.scheduler.advance(3_600_000);
+        assertEquals(List.of(), world.mesh.airLog().subList(world.airMark, world.mesh.airLog().size()).stream()
+                .filter(a -> a.from().equals(who) && a.kind().equals("DM")).toList(), "nothing for an hour");
+        assertFalse(world.player(who).client().canNudge(opponent(who)), "no nudge on a frozen board");
+    }
+
+    /** A second radio with the sender's key sends one text, then is switched off. */
+    void fromOldInstall(String keyOwner, String to, String text) {
+        String name = keyOwner + " (old install)";
+        FakeRadio old = FakeRadio.withKeyOf(name, keyOwner, world.scheduler, world.mesh);
+        old.addNeighbour(to);
+        RawApp app = new RawApp(old);
+        world.scheduler.runUntilIdle();
+        app.sendText(to, 0, 1_767_240_000L, text);
+        world.letMessagesTravel();
+        world.mesh.remove(name);
+    }
+
+    static String opponent(String who) {
+        return who.equals("Rocca") ? "Colle" : "Rocca";
+    }
+}

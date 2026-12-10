@@ -95,11 +95,23 @@ public final class FakeRadio implements SimulatedMesh.Node {
     private int failingSends;
 
     public FakeRadio(String name, VirtualScheduler scheduler, SimulatedMesh mesh) {
+        this(name, FakeKeys.forName(name), scheduler, mesh);
+    }
+
+    /**
+     * A second radio holding another node's key, e.g. that player's old install: what it sends looks, to everyone
+     * else, as if it came from {@code keyOwner}.
+     */
+    public static FakeRadio withKeyOf(String name, String keyOwner, VirtualScheduler scheduler, SimulatedMesh mesh) {
+        return new FakeRadio(name, FakeKeys.forName(keyOwner), scheduler, mesh);
+    }
+
+    private FakeRadio(String name, byte[] key, VirtualScheduler scheduler, SimulatedMesh mesh) {
         this.name = name;
         this.scheduler = scheduler;
         this.startMillis = scheduler.nowMillis();
         this.mesh = mesh;
-        this.key = FakeKeys.forName(name);
+        this.key = key;
         for (int i = 0; i < expectedAcks.length; i++) {
             expectedAcks[i] = new ExpectedAck();
         }
@@ -207,7 +219,7 @@ public final class FakeRadio implements SimulatedMesh.Node {
             reply(FakeFrames.deviceInfo(firmwareVersion, 350, 40, 123456, "3 Dec 2026", "Fake Radio",
                     "v1.19.0", false, 0));
         } else if (code == CMD_APP_START && f.length >= 8) {
-            reply(FakeFrames.selfInfo(new FakeFrames.SelfInfo(name, FakeKeys.forName(name), ADV_TYPE_CHAT, 10, 22,
+            reply(FakeFrames.selfInfo(new FakeFrames.SelfInfo(name, key, ADV_TYPE_CHAT, 10, 22,
                     0, 0, 0, 0, 0, 0, 869_618, 62_500, 8, 8)));
         } else if (code == CMD_GET_CONTACTS) {
             // MyMesh.cpp:1229-1250 start the iterator; checkSerialInterface (2563-2586) then sends one
