@@ -128,9 +128,16 @@ public final class StartSteps {
         world.letMessagesTravel();
     }
 
-    /** A notice on screen, or the state of the player's last move (MES-9, owner's OK). */
+    /**
+     * A notice on screen, or the state of the player's last move (MES-9, owner's OK). As a Given with no game yet,
+     * "Your board differs from X's" first sets that situation up (MES-13, owner's OK).
+     */
     @Then("{word} sees {string}")
     public void sees(String who, String text) {
+        if (world.players.isEmpty() && text.startsWith("Your board differs from ")) {
+            // as a Given (no game yet): set the situation up (MES-13, owner's OK)
+            new ResyncSteps(world).receivesIllegalMove(who, who);
+        }
         Client c = world.player(who).client();
         List<String> notices = c.notices();
         String moveState = c.games().isEmpty() || c.myMoveState(c.games().get(0).opponent()) == null ? null
