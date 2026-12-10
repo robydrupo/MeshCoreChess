@@ -229,6 +229,21 @@ public final class Client {
         return chats.computeIfAbsent(java.util.HexFormat.of().formatHex(c.publicKey()), k -> new ArrayList<>());
     }
 
+    /** Offers {@code opponent} a draw (protocol §8.3). */
+    public void offerDraw(String opponent) {
+        games.offerDraw(opponent);
+    }
+
+    /** Whether {@code opponent} has offered a draw that is still open. */
+    public boolean drawOffered(String opponent) {
+        return games.drawOffered(opponent);
+    }
+
+    /** Accepts the open draw offer from {@code opponent}. */
+    public void acceptDraw(String opponent) {
+        games.acceptDraw(opponent);
+    }
+
     /** Resigns the game with {@code opponent} (protocol §8.3). */
     public void resign(String opponent) {
         games.resign(opponent);

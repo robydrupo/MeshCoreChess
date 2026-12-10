@@ -48,6 +48,10 @@ final class Games {
         Delivery myLast;
         /** How the game ended, or null while it goes on. */
         String result;
+        /** The ply of my draw offer, or null. */
+        Integer myOffer;
+        /** The ply of the opponent's open draw offer, or null. */
+        Integer theirOffer;
 
         Game(Contact opponent, String game, Colour yours, Colour inviter) {
             this.opponent = opponent;
@@ -67,6 +71,7 @@ final class Games {
             ply++;
             moves.add(from + "," + to + "," + (int) promotion);
             lastMove = square(from) + "-" + square(to) + (promotion == 0 ? "" : "=" + promotion);
+            theirOffer = null; // an offer lapses at the next move (owner's choice, MES-11)
             result = result(rules.ending(), rules.whiteToMove());
         }
 
@@ -105,6 +110,36 @@ final class Games {
         selfKey = key.clone();
         selfName = name;
     }
+
+    /** §8.3: {@code D o} at the current ply. */
+    void offerDraw(String opponentName) {
+        Game g = game(opponentName);
+        if (g == null || g.result != null || g.myOffer != null && g.myOffer == g.ply) {
+            return;
+        }
+        g.myOffer = g.ply;
+        out.send(g.opponent, GameCodec.encode(
+                new GameMessage.Draw(g.game, g.ply, GameMessage.DrawAction.OFFER, g.chain.check(), false)));
+    }
+
+    boolean drawOffered(String opponentName) {
+        Game g = game(opponentName);
+        return g != null && g.result == null && g.theirOffer != null;
+    }
+
+    /** {@code D a} with the offer's ply: the game is drawn here at once. */
+    void acceptDraw(String opponentName) {
+        Game g = game(opponentName);
+        if (!drawOffered(opponentName)) {
+            return;
+        }
+        g.result = DRAW_BY_AGREEMENT;
+        out.send(g.opponent, GameCodec.encode(
+                new GameMessage.Draw(g.game, g.theirOffer, GameMessage.DrawAction.ACCEPT, g.chain.check(), false)));
+        g.theirOffer = null;
+    }
+
+    static final String DRAW_BY_AGREEMENT = "Draw by agreement";
 
     /** §8.3: the resigner's game is over at once, the opponent's when R arrives. */
     void resign(String opponentName) {
@@ -251,6 +286,18 @@ final class Games {
                 return;
             }
             receivedMove(g, v);
+        } else if (m instanceof GameMessage.Draw d) {
+            Game g = games.stream().filter(x -> same(x.opponent, from) && x.game.equals(d.game())).findFirst()
+                    .orElse(null);
+            if (g == null || g.result != null) {
+                return;
+            }
+            if (d.action() == GameMessage.DrawAction.OFFER && d.ply() == g.ply) {
+                g.theirOffer = d.ply();
+            } else if (d.action() == GameMessage.DrawAction.ACCEPT && g.myOffer != null && d.ply() == g.myOffer
+                    && d.ply() == g.ply) {
+                g.result = DRAW_BY_AGREEMENT;
+            } // §6.2: an accept for another ply is invalid and ignored
         } else if (m instanceof GameMessage.Resign r) {
             Game g = games.stream().filter(x -> same(x.opponent, from) && x.game.equals(r.game())).findFirst()
                     .orElse(null);
