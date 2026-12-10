@@ -1,0 +1,166 @@
+package meshcorechess.client;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import java.util.Random;
+
+import meshcorechess.game.Digits;
+import meshcorechess.game.GameCodec;
+import meshcorechess.game.GameMessage;
+import meshcorechess.game.GameMessage.Colour;
+import meshcorechess.time.Scheduler;
+
+/** The player's invites and games, driven by game messages (docs/protocol.md §6, §8). Runs on the scheduler. */
+final class Games {
+
+    /** The protocol version this client speaks (§3.3: {@code A} = 1). */
+    static final int PROTOCOL_VERSION = 1;
+
+    /** Invite expiry, protocol §10. */
+    static final long INVITE_EXPIRY_MILLIS = 24 * 3_600_000L;
+
+    /** Sends a text to a contact. */
+    interface Out {
+        void send(Contact to, String text);
+    }
+
+    private record Outgoing(Contact to, String game, Colour colour) {
+    }
+
+    private record Incoming(Contact from, String game, Colour inviter) {
+    }
+
+    private record Game(Contact opponent, String game, Colour yours, int ply) {
+    }
+
+    private final Out out;
+    private final Random random;
+    private final Scheduler scheduler;
+    private final List<Outgoing> outgoing = new ArrayList<>();
+    private final List<Incoming> incoming = new ArrayList<>();
+    private final List<Game> games = new ArrayList<>();
+    private final List<String> notices = new ArrayList<>();
+    /** The player's own radio key (SELF_INFO), for the crossed-invites rule. */
+    private byte[] selfKey = new byte[0];
+
+    Games(Out out, Random random, Scheduler scheduler) {
+        this.out = out;
+        this.random = random;
+        this.scheduler = scheduler;
+    }
+
+    void setSelfKey(byte[] key) {
+        selfKey = key.clone();
+    }
+
+    void invite(Contact to, Colour colour) {
+        // §8.1 precondition: one game per opponent in v1; checked here, so nothing goes on air
+        if (games.stream().anyMatch(g -> same(g.opponent, to)) || outgoing.stream().anyMatch(o -> same(o.to, to))) {
+            notices.add("Busy");
+            return;
+        }
+        String game = Digits.two(random.nextInt(4096));
+        Outgoing o = new Outgoing(to, game, colour);
+        outgoing.add(o);
+        // §8.1: closed locally after 24 h; X c is sent only if the player chooses (not in v1's first cut)
+        scheduler.schedule(INVITE_EXPIRY_MILLIS, () -> outgoing.remove(o));
+        out.send(to, GameCodec.encode(new GameMessage.Invite(game, colour, PROTOCOL_VERSION, false)));
+    }
+
+    void accept(String fromName) {
+        Incoming i = incoming.stream().filter(x -> x.from.name().equals(fromName)).findFirst().orElseThrow();
+        incoming.remove(i);
+        games.add(new Game(i.from, i.game, opposite(i.inviter), 0));
+        out.send(i.from, GameCodec.encode(new GameMessage.Accept(i.game, PROTOCOL_VERSION, false)));
+    }
+
+    void decline(String fromName) {
+        Incoming i = incoming.stream().filter(x -> x.from.name().equals(fromName)).findFirst().orElseThrow();
+        incoming.remove(i);
+        out.send(i.from, GameCodec.encode(new GameMessage.Close(i.game, GameMessage.CloseReason.DECLINED)));
+    }
+
+    /** A text from a contact: a game message, or chat. */
+    void received(Contact from, String text) {
+        Optional<GameMessage> decoded = GameCodec.decode(text);
+        if (decoded.isEmpty()) {
+            return; // chat: the chat panel comes with MES-10
+        }
+        GameMessage m = decoded.get();
+        if (m instanceof GameMessage.Invite i) {
+            Outgoing mine = outgoing.stream().filter(o -> same(o.to, from)).findFirst().orElse(null);
+            if (mine != null) {
+                // §8.1, crossed invites: the losing invite is dropped silently on both sides
+                if (!CrossInvite.theirsWins(mine.game, selfKey, i.game(), from.publicKey())) {
+                    return;
+                }
+                outgoing.remove(mine);
+            }
+            incoming.add(new Incoming(from, i.game(), i.inviter()));
+        } else if (m instanceof GameMessage.Accept a) {
+            Outgoing o = outgoing.stream().filter(x -> same(x.to, from) && x.game.equals(a.game())).findFirst()
+                    .orElse(null);
+            if (o == null) {
+                // §8.1: an accept for an expired or unknown invite
+                out.send(from, GameCodec.encode(new GameMessage.Close(a.game(), GameMessage.CloseReason.UNKNOWN_GAME)));
+                return;
+            }
+            outgoing.remove(o);
+            games.add(new Game(from, o.game, o.colour, 0));
+        } else if (m instanceof GameMessage.Close x) {
+            for (Outgoing o : List.copyOf(outgoing)) {
+                if (same(o.to, from) && o.game.equals(x.game())) {
+                    String notice = switch (x.reason()) {
+                        case DECLINED -> "Declined";
+                        case VERSION -> from.name() + "'s client is not compatible";
+                        case BUSY -> "Busy";
+                        default -> null;
+                    };
+                    if (notice != null) {
+                        outgoing.remove(o);
+                        notices.add(notice);
+                    }
+                }
+            }
+            for (Game g : List.copyOf(games)) {
+                if (same(g.opponent, from) && g.game.equals(x.game()) && g.ply == 0
+                        && x.reason() == GameMessage.CloseReason.UNKNOWN_GAME) {
+                    games.remove(g); // we accepted an invite the inviter no longer has
+                    notices.add("Invite expired");
+                }
+            }
+        }
+    }
+
+    void notice(String text) {
+        notices.add(text);
+    }
+
+    List<String> notices() {
+        return List.copyOf(notices);
+    }
+
+    List<String> invitesSent() {
+        return outgoing.stream().map(o -> o.to.name()).toList();
+    }
+
+    List<InviteView> invites() {
+        return incoming.stream().map(i -> new InviteView(i.from.name(), opposite(i.inviter))).toList();
+    }
+
+    List<GameView> games() {
+        return games.stream()
+                .map(g -> new GameView(g.opponent.name(), g.yours, (g.ply % 2 == 0) == (g.yours == Colour.WHITE)))
+                .toList();
+    }
+
+    static boolean same(Contact a, Contact b) {
+        return Arrays.equals(a.publicKey(), b.publicKey());
+    }
+
+    private static Colour opposite(Colour c) {
+        return c == Colour.WHITE ? Colour.BLACK : Colour.WHITE;
+    }
+}
