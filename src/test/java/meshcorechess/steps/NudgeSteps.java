@@ -1,9 +1,13 @@
 package meshcorechess.steps;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.cucumber.java.en.Given;
+import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import meshcorechess.fake.FakeRadio;
+import meshcorechess.fake.RawApp;
 
 /** Steps for nudges (specs/scenarios/nudge.feature, MES-12). */
 public class NudgeSteps {
@@ -20,6 +24,39 @@ public class NudgeSteps {
     public void deliveredAndSilent(String who, String state, String other, int hours) {
         new PlaySteps(world).moveIs(who, "e2-e4", state);
         world.scheduler.advance(hours * HOUR);
+    }
+
+    /**
+     * Colle's app is disconnected while Giulia's 16 messages fill Colle's radio queue; Rocca's move is then ACKed and
+     * dropped (MyMesh.cpp:225-245). Colle's app reconnects and reads the queue; an hour passes.
+     */
+    @Given("{word}'s move was acknowledged by {word}'s radio but dropped before {word}'s client read it")
+    public void acknowledgedButLost(String who, String other, String alsoOther) {
+        new PlaySteps(world).playingGame(who, other, "Kq", who);
+        Player receiver = world.player(other);
+        FakeRadio giulia = new FakeRadio("Giulia", world.scheduler, world.mesh);
+        giulia.addNeighbour(other);
+        receiver.radio().addNeighbour("Giulia");
+        RawApp giuliaApp = new RawApp(giulia);
+        world.scheduler.runUntilIdle();
+        receiver.radio().disconnectApp();
+        for (int i = 0; i < 16; i++) {
+            giuliaApp.sendText(other, 0, 1_767_230_000L + i, "hi " + i);
+        }
+        world.letMessagesTravel();
+        assertTrue(new PlaySteps(world).play(who, "e2-e4"));
+        world.letMessagesTravel();
+        assertEquals("Delivered", world.player(who).client().myMoveState(other).label(), "ACKed by the radio");
+        receiver.client().connect();
+        world.letMessagesTravel();
+        assertEquals(null, receiver.client().lastMove(who), "the move was dropped");
+        assertEquals(16, receiver.client().chat("Giulia").size(), "Giulia's messages were read");
+        world.scheduler.advance(HOUR);
+    }
+
+    @Then("{word}'s board shows the move")
+    public void boardShowsTheMove(String who) {
+        assertEquals("e2-e4", world.player(who).client().lastMove(opponent(who)));
     }
 
     @When("{word} nudges")

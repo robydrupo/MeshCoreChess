@@ -409,6 +409,18 @@ public final class FakeRadio implements SimulatedMesh.Node {
     }
 
     private void reply(byte[] frame) {
-        scheduler.post(() -> app.frame(frame));
+        RadioLink.Events to = app;
+        if (to != null) {
+            scheduler.post(() -> to.frame(frame));
+        }
+    }
+
+    /**
+     * The app's connection drops (e.g. the app is closed): the radio pushes nothing while no app is connected
+     * ({@code _serial->isConnected()} checks, MyMesh.cpp:456, 572, 616) and keeps queueing messages. The app can open
+     * the link again later.
+     */
+    public void disconnectApp() {
+        app = null;
     }
 }

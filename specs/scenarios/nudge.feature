@@ -7,3 +7,9 @@ Feature: Nudge
     Given Rocca's move is "Delivered" and Colle has been silent for 1 hour
     When Rocca nudges
     Then Rocca sees "Seen, Colle to move"
+
+  Scenario: My move was acknowledged but lost
+    Given Rocca's move was acknowledged by Colle's radio but dropped before Colle's client read it
+    When Rocca nudges
+    Then Colle's board shows the move
+    And Rocca sees "Seen, Colle to move"
