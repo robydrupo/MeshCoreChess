@@ -34,7 +34,8 @@ class ConnectionTest {
                 "1603",                                         // DEVICE_QUERY, app protocol version 3
                 "0100000000000000" + hex("MeshCoreChess"),      // APP_START: 7 reserved bytes, app name
                 "04",                                           // GET_CONTACTS
-                "05"),                                          // GET_DEVICE_TIME
+                "05",                                           // GET_DEVICE_TIME
+                "0a"),                                          // SYNC_NEXT_MESSAGE: read what queued meanwhile (§7.5)
                 sent);
         assertEquals(List.of(), mesh.airLog());
     }
