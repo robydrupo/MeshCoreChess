@@ -90,6 +90,20 @@ final class Games {
         }
         GameMessage m = decoded.get();
         if (m instanceof GameMessage.Invite i) {
+            Game running = games.stream().filter(g -> same(g.opponent, from)).findFirst().orElse(null);
+            if (running != null) {
+                if (!running.game.equals(i.game())) {
+                    // §8.1: a game with this player is already running
+                    out.send(from, GameCodec.encode(new GameMessage.Close(i.game(), GameMessage.CloseReason.BUSY)));
+                } else if (i.confirm()) {
+                    // §7.4: the inviter did not get our accept and asks; send it again
+                    out.send(from, GameCodec.encode(new GameMessage.Accept(i.game(), PROTOCOL_VERSION, false)));
+                } // else a duplicate of the invite we accepted: ignored (§6.1)
+                return;
+            }
+            if (incoming.stream().anyMatch(x -> same(x.from, from) && x.game.equals(i.game()))) {
+                return; // the same invite again: one dialog only (§6.1)
+            }
             Outgoing mine = outgoing.stream().filter(o -> same(o.to, from)).findFirst().orElse(null);
             if (mine != null) {
                 // §8.1, crossed invites: the losing invite is dropped silently on both sides
