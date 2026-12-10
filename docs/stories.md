@@ -105,13 +105,7 @@ Other tests: backoff sequence (unit, virtual clock).
 
 ### 4. Game message codec and size guarantee
 
-Scenario
-- GIVEN any game, WHEN any message is sent, THEN its text is at most 11 bytes, except a full board which is exactly
-  54.
-
-Integration
-- Play a scripted 300-ply game (with promotions, castling, en passant, draw offers) on the fake mesh: every DM in
-  the air log is 22 bytes; the first and the last move are the same size.
+Scenario: moved to story 7 with the owner's OK (it needs two clients playing over the simulated mesh).
 
 Other tests
 - Codec table `specs/codec/game-messages.md`: one row per type, upper and lower case, with the hex of the text and
@@ -161,6 +155,9 @@ Scenarios
 Integration
 - Air log: one DM and one ACK per ply, nothing while a player thinks (virtual clock advanced 1 h: no traffic).
 - First move floods, the reply brings back a path, the next ones go direct.
+- From story 4: GIVEN any game, WHEN any message is sent, THEN its text is at most 11 bytes, except a full board
+  which is exactly 54. A scripted 300-ply game (promotions, castling, en passant, draw offers) on the fake mesh:
+  every DM in the air log is 22 bytes; the first and the last move are the same size.
 
 Other tests: session state machine transitions (unit).
 
