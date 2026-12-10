@@ -62,6 +62,22 @@ public class LinkSteps {
         assertEquals("g1-f3", world.player(other).client().lastMove(who), "and the move arrives");
     }
 
+    /** After Rocca's e2-e4 was delivered, Rocca's link drops and stays down. */
+    @Given("{word}'s radio link is down")
+    public void linkIsDown(String who) {
+        new PlaySteps(world).moveIs(who, "e2-e4", "Delivered");
+        world.player(who).radio().linkDown();
+        world.letMessagesTravel();
+        assertEquals("Reconnecting", world.player(who).client().status());
+    }
+
+    @When("{word}'s link comes back")
+    public void linkComesBack(String who) {
+        world.player(who).radio().linkBack();
+        world.scheduler.advance(60_000); // the next attempt is at most 60 s away (§7.5)
+        assertEquals("Connected", world.player(who).client().status());
+    }
+
     /** The move's text went on air twice from Rocca's radio: before the drop and after it. */
     @Then("the move is sent once more")
     public void sentOnceMore() {

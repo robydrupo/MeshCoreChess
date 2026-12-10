@@ -14,3 +14,9 @@ Feature: Radio connection lost and found
     Then the move is sent once more
     And Rocca sees "Delivered"
     And Colle sees the move once
+
+  Scenario: Moves arrive while disconnected
+    Given Rocca's radio link is down
+    When Colle plays a move
+    And Rocca's link comes back
+    Then Rocca's board shows Colle's move
