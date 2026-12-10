@@ -136,10 +136,11 @@ Scenarios
 - Rocca's radio doesn't have Colle as a contact → Rocca can't invite (button disabled, with a reason).
 
 Integration
-- Air log for a normal start: `I` DM + ACK, `A` DM + ACK, first move DM + ACK.
-- `A` lost, accepter is White: the first move alone starts the game on Rocca's side.
+- Air log for a normal start: `I` DM + ACK, `A` DM + ACK.
 - `A` lost, accepter is Black: Rocca's nudge (`i`) brings back `A`.
 - Same invite delivered twice (ACK lost): one dialog only.
+- Rocca's client lost the game but Colle's still runs it: Rocca's invite gets `X b`, Rocca sees "Busy".
+- The first move DM + ACK, and "`A` lost, accepter is White", moved to story 7 with the owner's OK.
 
 Other tests: cross-invite tie rule (lower `GG`, then lower key prefix) (unit).
 
@@ -155,6 +156,8 @@ Scenarios
 Integration
 - Air log: one DM and one ACK per ply, nothing while a player thinks (virtual clock advanced 1 h: no traffic).
 - First move floods, the reply brings back a path, the next ones go direct.
+- From story 6: the normal start's air log ends with the first move DM + ACK; `A` lost and the accepter is White:
+  the first move alone starts the game on the inviter's side.
 - From story 4: GIVEN any game, WHEN any message is sent, THEN its text is at most 11 bytes, except a full board
   which is exactly 54. A scripted 300-ply game (promotions, castling, en passant, draw offers) on the fake mesh:
   every DM in the air log is 22 bytes; the first and the last move are the same size.
