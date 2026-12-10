@@ -34,6 +34,16 @@ public class AfterGameSteps {
         assertEquals(List.of(), world.player(who).client().games(), "games after a restart");
     }
 
+    /** The invite arrives as a new game with the same player; the old game is still there to review. */
+    @Then("{word} gets the invite")
+    public void getsTheInvite(String who) {
+        var c = world.player(who).client();
+        assertEquals(List.of(opponent(who)), c.invites().stream().map(i -> i.from()).toList(), "invites");
+        assertEquals(List.of(), c.notices().stream().filter(n -> n.contains("Busy")).toList(), "no Busy");
+        var inviter = world.player(opponent(who)).client();
+        assertEquals(List.of(), inviter.notices().stream().filter(n -> n.contains("Busy")).toList(), "inviter: no Busy");
+    }
+
     private static String opponent(String who) {
         return who.equals("Rocca") ? "Colle" : "Rocca";
     }

@@ -6,3 +6,8 @@ Feature: After a game
     Given a finished game
     When Rocca closes it
     Then it is gone from Rocca's games and nothing is sent
+
+  Scenario: Rematch the same player
+    Given a finished game
+    When Rocca invites Colle again
+    Then Colle gets the invite
