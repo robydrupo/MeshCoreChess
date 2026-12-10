@@ -239,6 +239,16 @@ public final class Client {
         return games.drawOffered(opponent);
     }
 
+    /** Declines the open draw offer from {@code opponent}. */
+    public void declineDraw(String opponent) {
+        games.declineDraw(opponent);
+    }
+
+    /** Whether my draw offer to {@code opponent} is still open. */
+    public boolean drawOfferOpen(String opponent) {
+        return games.drawOfferOpen(opponent);
+    }
+
     /** Accepts the open draw offer from {@code opponent}. */
     public void acceptDraw(String opponent) {
         games.acceptDraw(opponent);

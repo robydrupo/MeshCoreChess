@@ -141,6 +141,22 @@ final class Games {
 
     static final String DRAW_BY_AGREEMENT = "Draw by agreement";
 
+    /** {@code D d} with the offer's ply. */
+    void declineDraw(String opponentName) {
+        Game g = game(opponentName);
+        if (!drawOffered(opponentName)) {
+            return;
+        }
+        out.send(g.opponent, GameCodec.encode(
+                new GameMessage.Draw(g.game, g.theirOffer, GameMessage.DrawAction.DECLINE, g.chain.check(), false)));
+        g.theirOffer = null;
+    }
+
+    boolean drawOfferOpen(String opponentName) {
+        Game g = game(opponentName);
+        return g != null && g.result == null && g.myOffer != null && g.myOffer == g.ply;
+    }
+
     /** §8.3: the resigner's game is over at once, the opponent's when R arrives. */
     void resign(String opponentName) {
         Game g = game(opponentName);
@@ -297,6 +313,9 @@ final class Games {
             } else if (d.action() == GameMessage.DrawAction.ACCEPT && g.myOffer != null && d.ply() == g.myOffer
                     && d.ply() == g.ply) {
                 g.result = DRAW_BY_AGREEMENT;
+            } else if (d.action() == GameMessage.DrawAction.DECLINE && g.myOffer != null && d.ply() == g.myOffer) {
+                g.myOffer = null;
+                notices.add(from.name() + " declined the draw");
             } // §6.2: an accept for another ply is invalid and ignored
         } else if (m instanceof GameMessage.Resign r) {
             Game g = games.stream().filter(x -> same(x.opponent, from) && x.game.equals(r.game())).findFirst()
@@ -346,6 +365,7 @@ final class Games {
         if (v.ply() == (g.ply + 1) % 4096 && !g.yourTurn() && g.rules.isLegal(v.from(), v.to(), v.promotion())
                 && g.chain.then(v.from(), v.to(), v.promotion()).check().equals(v.check())) {
             g.apply(v.from(), v.to(), v.promotion());
+            g.myOffer = null; // §6.2: a move answers my offer with an implicit decline
             if (g.myLast != null) {
                 g.myLast.seen(); // their move is built on mine (§5)
             }
