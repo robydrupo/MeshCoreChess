@@ -77,11 +77,17 @@ public final class World {
     final Map<String, ClientProcess> processes = new LinkedHashMap<>();
     /** Every log line of every client in the scenario. */
     final List<String> logLines = new java.util.ArrayList<>();
+    /** Each player's own log lines (MES-19). */
+    final Map<String, List<String>> logs = new LinkedHashMap<>();
 
     private Client startClient(String name, FakeRadio radio, Random random) {
         ClientProcess process = new ClientProcess(scheduler, radio.link());
         processes.put(name, process);
-        return new Client(process.link(), process.scheduler(), random, stores.get(name), logLines::add);
+        List<String> own = logs.computeIfAbsent(name, n -> new java.util.ArrayList<>());
+        return new Client(process.link(), process.scheduler(), random, stores.get(name), line -> {
+            logLines.add(line);
+            own.add(line);
+        });
     }
 
     /** The player's client stops at once (closed or crashed); nothing it had not handed over reaches the radio. */
