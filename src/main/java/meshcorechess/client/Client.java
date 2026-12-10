@@ -264,6 +264,16 @@ public final class Client {
         games.abandon(opponent);
     }
 
+    /** Whether the player may nudge {@code opponent} now (protocol §7.4, §10). */
+    public boolean canNudge(String opponent) {
+        return games.canNudge(opponent);
+    }
+
+    /** Sends the last game message to {@code opponent} again, asking for an answer (protocol §7.4). */
+    public void nudge(String opponent) {
+        games.nudge(opponent);
+    }
+
     /** Resigns the game with {@code opponent} (protocol §8.3). */
     public void resign(String opponent) {
         games.resign(opponent);

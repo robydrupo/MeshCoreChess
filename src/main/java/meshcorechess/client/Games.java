@@ -57,6 +57,14 @@ final class Games {
         /** The game message I sent last (§7.1: one in flight per game), and the ones waiting for it. */
         Delivery inFlight;
         final java.util.ArrayDeque<Runnable> waiting = new java.util.ArrayDeque<>();
+        /** The game message I sent last (upper case), for a nudge or an answer to one. */
+        GameMessage lastSent;
+        /** When my last message became delivered, and when the opponent was last heard (the silence clock). */
+        long deliveredAt;
+        long lastHeard;
+        Long lastNudge;
+        /** Nudges answered, by text, and when (§7.4: once per 60 s). */
+        final java.util.Map<String, Long> answered = new java.util.HashMap<>();
         /** The ply at which I resigned, or null. */
         Integer iResignedAt;
         /** The ply of my draw offer, or null. */
@@ -153,28 +161,124 @@ final class Games {
     }
 
     /** §7.1: at most one game message in flight per game; a later one waits until the earlier is delivered or seen. */
-    private void sendInGame(Game g, String text) {
-        sendInGame(g, text, false);
+    private void sendInGame(Game g, GameMessage m) {
+        sendInGame(g, m, false);
     }
 
-    private void sendInGame(Game g, String text, boolean move) {
+    private void sendInGame(Game g, GameMessage m, boolean move) {
         Runnable go = () -> {
-            Delivery sent = out.send(g.opponent, text);
-            g.inFlight = sent;
-            if (move) {
-                g.myLast = sent;
-            }
-            sent.whenDone(() -> {
-                Runnable next = g.waiting.poll();
-                if (next != null) {
-                    next.run();
-                }
-            });
+            g.lastSent = m;
+            track(g, out.send(g.opponent, GameCodec.encode(m)), move);
         };
         if (g.waiting.isEmpty() && (g.inFlight == null || g.inFlight.isDone())) {
             go.run();
         } else {
             g.waiting.add(go);
+        }
+    }
+
+    /** Follows a sent game message: the next waiting one goes once it is delivered; the silence clock starts. */
+    private void track(Game g, Delivery sent, boolean move) {
+        g.inFlight = sent;
+        if (move) {
+            g.myLast = sent;
+        }
+        sent.whenDone(() -> {
+            g.deliveredAt = scheduler.nowMillis();
+            Runnable next = g.waiting.poll();
+            if (next != null) {
+                next.run();
+            }
+        });
+    }
+
+    /** Nudge allowed after 1 h of silence following "Delivered", at most every 30 min (protocol §7.4, §10). */
+    static final long NUDGE_AFTER_MILLIS = 3_600_000;
+    static final long NUDGE_EVERY_MILLIS = 30 * 60_000;
+    /** The receiver answers the same nudge at most once per 60 s (protocol §7.4, §10). */
+    static final long ANSWER_NUDGE_EVERY_MILLIS = 60_000;
+
+    boolean canNudge(String opponentName) {
+        Game g = game(opponentName);
+        if (g == null || g.inFlight == null || g.inFlight.state() != MoveState.DELIVERED || g.lastSent == null) {
+            return false;
+        }
+        long now = scheduler.nowMillis();
+        long silentSince = Math.max(g.deliveredAt, g.lastHeard);
+        return now - silentSince >= NUDGE_AFTER_MILLIS
+                && (g.lastNudge == null || now - g.lastNudge >= NUDGE_EVERY_MILLIS);
+    }
+
+    /** §7.4: my last game message again, lower case; its delivery is now the one the player sees. */
+    void nudge(String opponentName) {
+        if (!canNudge(opponentName)) {
+            return;
+        }
+        Game g = game(opponentName);
+        g.lastNudge = scheduler.nowMillis();
+        track(g, out.send(g.opponent, GameCodec.encode(confirm(g.lastSent))),
+                g.lastSent instanceof GameMessage.Move);
+    }
+
+    private static GameMessage confirm(GameMessage m) {
+        if (m instanceof GameMessage.Move v) {
+            return new GameMessage.Move(v.game(), v.ply(), v.from(), v.to(), v.promotion(), v.check(), true);
+        } else if (m instanceof GameMessage.Draw d) {
+            return new GameMessage.Draw(d.game(), d.ply(), d.action(), d.check(), true);
+        } else if (m instanceof GameMessage.Resign r) {
+            return new GameMessage.Resign(r.game(), r.ply(), r.check(), true);
+        }
+        throw new IllegalArgumentException("no confirm form: " + m);
+    }
+
+    private static int ply(GameMessage m) {
+        if (m instanceof GameMessage.Move v) {
+            return v.ply();
+        } else if (m instanceof GameMessage.Draw d) {
+            return d.ply();
+        } else if (m instanceof GameMessage.Resign r) {
+            return r.ply();
+        }
+        return -1;
+    }
+
+    private static boolean isConfirm(GameMessage m) {
+        return m instanceof GameMessage.Move v && v.confirm() || m instanceof GameMessage.Draw d && d.confirm()
+                || m instanceof GameMessage.Resign r && r.confirm();
+    }
+
+    /**
+     * §7.4: after handling a lower-case message as the upper-case one, reply once: my own last message if it is newer
+     * than the nudge, else K with my ply and chain. The same nudge is answered at most once per 60 s.
+     */
+    private void answerNudge(Game g, GameMessage nudge, String text) {
+        long now = scheduler.nowMillis();
+        Long last = g.answered.get(text);
+        if (last != null && now - last < ANSWER_NUDGE_EVERY_MILLIS) {
+            return;
+        }
+        g.answered.put(text, now);
+        if (g.lastSent != null && ply(g.lastSent) > ply(nudge)) {
+            out.send(g.opponent, GameCodec.encode(g.lastSent));
+        } else {
+            out.send(g.opponent, GameCodec.encode(new GameMessage.Status(g.game, g.ply, g.chain.check())));
+        }
+    }
+
+    /** §6 rule 5: K equal = my last message seen; one behind = they lost it, send it once more; else out of sync. */
+    private void receivedStatus(Game g, GameMessage.Status k) {
+        if (k.ply() == g.ply && k.check().equals(g.chain.check())) {
+            if (g.inFlight != null) {
+                g.inFlight.seen();
+            }
+            if (!g.yourTurn() && g.result == null) {
+                notices.add("Seen, " + g.opponent.name() + " to move");
+            }
+        } else if (k.ply() == g.ply - 1 && g.mine(g.ply) && k.check().equals(g.chains.get(k.ply()).check())
+                && g.lastSent != null) {
+            out.send(g.opponent, GameCodec.encode(g.lastSent));
+        } else {
+            notices.add("Your board differs from " + g.opponent.name() + "'s");
         }
     }
 
@@ -185,7 +289,7 @@ final class Games {
             return;
         }
         g.myOffer = g.ply;
-        sendInGame(g, GameCodec.encode(
+        sendInGame(g, (
                 new GameMessage.Draw(g.game, g.ply, GameMessage.DrawAction.OFFER, g.chain.check(), false)));
     }
 
@@ -202,7 +306,7 @@ final class Games {
         }
         g.result = DRAW_BY_AGREEMENT;
         g.endPly = g.theirOffer;
-        sendInGame(g, GameCodec.encode(
+        sendInGame(g, (
                 new GameMessage.Draw(g.game, g.theirOffer, GameMessage.DrawAction.ACCEPT, g.chain.check(), false)));
         g.theirOffer = null;
     }
@@ -215,7 +319,7 @@ final class Games {
         if (!drawOffered(opponentName)) {
             return;
         }
-        sendInGame(g, GameCodec.encode(
+        sendInGame(g, (
                 new GameMessage.Draw(g.game, g.theirOffer, GameMessage.DrawAction.DECLINE, g.chain.check(), false)));
         g.theirOffer = null;
     }
@@ -244,7 +348,7 @@ final class Games {
         g.result = g.opponent.name() + " wins by resignation";
         g.endPly = g.ply;
         g.iResignedAt = g.ply;
-        sendInGame(g, GameCodec.encode(new GameMessage.Resign(g.game, g.ply, g.chain.check(), false)));
+        sendInGame(g, (new GameMessage.Resign(g.game, g.ply, g.chain.check(), false)));
     }
 
     void invite(Contact to, Colour colour) {
@@ -275,7 +379,7 @@ final class Games {
             return false;
         }
         g.apply(from, to, promotion);
-        sendInGame(g, GameCodec.encode(
+        sendInGame(g, (
                 new GameMessage.Move(g.game, g.ply, from, to, promotion, g.chain.check(), false)), true);
         return true;
     }
@@ -327,8 +431,29 @@ final class Games {
         if (decoded.isEmpty()) {
             return false;
         }
-        receivedGameMessage(from, decoded.get());
+        GameMessage m = decoded.get();
+        if (m instanceof GameMessage.Status k) {
+            Game g = gameWith(from, k.game());
+            if (g == null) {
+                notFound(from, k.game());
+            } else {
+                receivedStatus(g, k);
+            }
+        } else {
+            receivedGameMessage(from, m);
+        }
+        Game g = gameWith(from, m.game());
+        if (g != null) {
+            g.lastHeard = scheduler.nowMillis();
+            if (isConfirm(m)) {
+                answerNudge(g, m, text);
+            }
+        }
         return true;
+    }
+
+    private Game gameWith(Contact from, String game) {
+        return games.stream().filter(x -> same(x.opponent, from) && x.game.equals(game)).findFirst().orElse(null);
     }
 
     private void receivedGameMessage(Contact from, GameMessage m) {
