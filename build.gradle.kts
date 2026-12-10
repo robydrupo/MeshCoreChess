@@ -21,6 +21,9 @@ val junitVersion = "5.10.2"
 
 dependencies {
     implementation("com.github.bhlangonijr:chesslib:1.3.7") // Apache-2.0, rules engine (only via meshcorechess.rules)
+    // Bluetooth (only via meshcorechess.ble). 1.4.0 is under BUSL-1.1, accepted by the owner; 1.5.0 and later
+    // move to NCSL-1.0: check before upgrading. Bundles native libraries for macOS, Windows and Linux.
+    implementation("org.simpleble:simplejavable:1.4.0")
     testImplementation(platform("org.junit:junit-bom:$junitVersion"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("io.cucumber:cucumber-java:$cucumberVersion")
