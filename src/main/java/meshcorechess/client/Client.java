@@ -379,6 +379,9 @@ public final class Client {
         } else if (r instanceof Response.CurrTime t) {
             radioOffsetMillis = t.epochSeconds() * 1000 - scheduler.nowMillis();
             state = State.CONNECTED;
+            // §7.5: the radio pushes nothing about messages queued while no app was connected: read them now
+            fetching = true;
+            send(new Command.SyncNextMessage());
         } else if (r instanceof Response.MessageWaiting) {
             if (!fetching) {
                 fetching = true;
