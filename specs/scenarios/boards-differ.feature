@@ -15,3 +15,7 @@ Feature: Boards differ
     When Colle asks for Rocca's board
     Then both continue from Rocca's position
     And Colle is told that repetitions before this point are not counted
+
+  Scenario: Both ask at once
+    When Rocca and Colle both ask for the other's board at the same time
+    Then both end on the same board
