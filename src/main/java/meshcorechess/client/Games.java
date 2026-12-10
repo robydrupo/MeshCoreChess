@@ -507,6 +507,10 @@ final class Games {
         }
     }
 
+    private void closeFinishedWith(Contact c) {
+        games.stream().filter(g -> same(g.opponent, c) && g.result != null).toList().forEach(this::remove);
+    }
+
     private void remove(Game g) {
         games.remove(g);
         store.delete(SavedGame.name(g));
@@ -525,12 +529,22 @@ final class Games {
     }
 
     void invite(Contact to, Colour colour) {
-        // §8.1 precondition: one game per opponent in v1; checked here, so nothing goes on air
-        if (games.stream().anyMatch(g -> same(g.opponent, to)) || outgoing.stream().anyMatch(o -> same(o.to, to))) {
+        // §8.1 precondition: one running game per opponent in v1; checked here, so nothing goes on air
+        if (games.stream().anyMatch(g -> same(g.opponent, to) && g.result == null)
+                || outgoing.stream().anyMatch(o -> same(o.to, to))) {
             notices.add("Busy");
             return;
         }
-        String game = Digits.two(random.nextInt(4096));
+        // a rematch: never the finished game's ID, or the opponent would take the invite for a late copy of the old
+        // one (§6.1); then the finished game makes way (MES-20)
+        java.util.Set<String> old = new java.util.HashSet<>();
+        games.stream().filter(g -> same(g.opponent, to)).forEach(g -> old.add(g.game));
+        closeFinishedWith(to);
+        int id = random.nextInt(4096);
+        while (old.contains(Digits.two(id))) {
+            id = (id + 1) % 4096;
+        }
+        String game = Digits.two(id);
         Outgoing o = new Outgoing(to, game, colour);
         outgoing.add(o);
         // §8.1: closed locally after 24 h; X c is sent only if the player chooses (not in v1's first cut)
@@ -541,6 +555,7 @@ final class Games {
     void accept(String fromName) {
         Incoming i = incoming.stream().filter(x -> x.from.name().equals(fromName)).findFirst().orElseThrow();
         incoming.remove(i);
+        closeFinishedWith(i.from); // a rematch: the finished game makes way (MES-20)
         games.add(new Game(i.from, i.game, opposite(i.inviter), i.inviter));
         out.send(i.from, GameCodec.encode(new GameMessage.Accept(i.game, PROTOCOL_VERSION, false)));
     }
@@ -640,7 +655,9 @@ final class Games {
 
     private void receivedGameMessage(Contact from, GameMessage m) {
         if (m instanceof GameMessage.Invite i) {
-            Game running = games.stream().filter(g -> same(g.opponent, from)).findFirst().orElse(null);
+            // a finished game with this player does not block a new one (MES-20), unless this is its own invite
+            Game running = games.stream().filter(g -> same(g.opponent, from)
+                    && (g.result == null || g.game.equals(i.game()))).findFirst().orElse(null);
             if (running != null) {
                 if (!running.game.equals(i.game())) {
                     // §8.1: a game with this player is already running
