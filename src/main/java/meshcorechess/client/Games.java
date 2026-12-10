@@ -205,9 +205,18 @@ final class Games {
         } else if (m instanceof GameMessage.Move v) {
             Game g = games.stream().filter(x -> same(x.opponent, from) && x.game.equals(v.game())).findFirst()
                     .orElse(null);
-            if (g != null) {
-                receivedMove(g, v);
+            if (g == null) {
+                Outgoing o = outgoing.stream().filter(x -> same(x.to, from) && x.game.equals(v.game())).findFirst()
+                        .orElse(null);
+                if (o == null) {
+                    return; // unknown game: X u comes with MES-10
+                }
+                // §8.1: the accept was lost; the accepter (White) moved, so the invite was accepted
+                outgoing.remove(o);
+                g = new Game(from, o.game, o.colour, o.colour);
+                games.add(g);
             }
+            receivedMove(g, v);
         } else if (m instanceof GameMessage.Close x) {
             for (Outgoing o : List.copyOf(outgoing)) {
                 if (same(o.to, from) && o.game.equals(x.game())) {
@@ -241,7 +250,18 @@ final class Games {
             if (g.myLast != null) {
                 g.myLast.seen(); // their move is built on mine (§5)
             }
+        } else if (!isDuplicate(g, v)) {
+            // §6 rule 3: wrong ply, illegal move or another history: out of sync; recovery comes with MES-13
+            notices.add("Your board differs from " + g.opponent.name() + "'s");
         }
+    }
+
+    /** §6.1: a move we already have at its ply (a retry whose first attempt arrived). Plies within ±2048 (§6.3). */
+    private static boolean isDuplicate(Game g, GameMessage.Move v) {
+        int back = Math.floorMod(g.ply - v.ply(), 4096);
+        int ply = g.ply - back;
+        return back < 2048 && ply >= 1
+                && g.moves.get(ply - 1).equals(v.from() + "," + v.to() + "," + (int) v.promotion());
     }
 
     void notice(String text) {
