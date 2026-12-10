@@ -43,6 +43,7 @@ public class RetrySteps {
     public void nextMessageLost(String who) {
         new PlaySteps(world).playingGame("Rocca", "Colle", "Kq", "Rocca");
         world.mesh.dropNext(who, "DM");
+        world.copyLost = true;
     }
 
     /**
@@ -88,6 +89,9 @@ public class RetrySteps {
         assertEquals("e2-e4", p.client().lastMove(other));
         assertTrue(p.client().games().get(0).yourTurn(), "applied once: it is " + who + "'s turn");
         assertEquals(List.of(), p.client().notices(), "no alarm");
+        if (!world.copyLost) {
+            return; // e.g. resent after a link drop: every copy arrives and is ACKed (MES-14, owner's OK)
+        }
         assertEquals(1, world.mesh.airLog().subList(world.airMark, world.mesh.airLog().size()).stream()
                 .filter(a -> a.from().equals(who) && a.kind().equals("ACK")).count(), "one ACK: one copy arrived");
     }

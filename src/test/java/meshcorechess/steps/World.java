@@ -33,6 +33,9 @@ public final class World {
     /** Where the air log stood when the step under test started. */
     int airMark;
 
+    /** A copy of the next message is to be lost on air ("the next message from X will be lost"). */
+    boolean copyLost;
+
     /** Contacts left out of a radio: "Rocca>Colle" = Rocca's radio does not have Colle. */
     final java.util.Set<String> missingContacts = new java.util.HashSet<>();
 
