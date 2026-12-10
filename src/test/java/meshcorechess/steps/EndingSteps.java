@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import meshcorechess.client.Client;
@@ -87,6 +89,36 @@ public class EndingSteps {
         for (Player p : world.players.values()) {
             assertEquals("g1-f3", p.client().notCounted(opponent(p.name())), p.name() + ": the move is not counted");
         }
+    }
+
+    /**
+     * Abandon is R on air (protocol §8.3). As agreed with the owner, the opponent's "later move" is one that crosses
+     * the R: Colle is to move and moves at the same moment Rocca abandons.
+     */
+    @When("{word} abandons the game")
+    public void abandons(String who) {
+        String other = opponent(who);
+        new PlaySteps(world).setUpTurn(other);
+        world.airMark = world.mesh.airLog().size();
+        assertTrue(new PlaySteps(world).play(other, "e7-e5"), other + " moves");
+        world.player(who).client().abandon(other);
+        world.letMessagesTravel();
+    }
+
+    @Then("{word} is told {word} left")
+    public void toldLeft(String who, String leaver) {
+        assertEquals(who + " wins by resignation", world.player(who).client().result(leaver));
+    }
+
+    @Then("a later move from {word} gets {string}")
+    public void laterMoveGets(String who, String what) {
+        assertEquals("game not found", what, "the only reply this step knows");
+        String leaver = opponent(who);
+        assertEquals(List.of(), world.player(leaver).client().games(), leaver + " no longer has the game");
+        List<String> leaverSent = world.mesh.airLog().subList(world.airMark, world.mesh.airLog().size()).stream()
+                .filter(a -> a.from().equals(leaver) && a.kind().equals("DM")).map(a -> a.from()).toList();
+        assertEquals(2, leaverSent.size(), "the R, then one \"game not found\" for " + who + "'s move");
+        assertEquals("e7-e5", world.player(who).client().notCounted(leaver), who + "'s crossing move is not counted");
     }
 
     @Then("{word}'s move is shown but not counted")

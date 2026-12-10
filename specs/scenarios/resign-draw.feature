@@ -26,3 +26,8 @@ Feature: Resign, draw, abandon
   Scenario: A draw acceptance crosses a move
     When Colle accepts Rocca's draw offer while Rocca's next move is on its way
     Then both see "Draw by agreement"
+
+  Scenario: Abandon
+    When Rocca abandons the game
+    Then Colle is told Rocca left
+    And a later move from Colle gets "game not found"
