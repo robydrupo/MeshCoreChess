@@ -79,4 +79,9 @@ public final class RawApp implements RadioLink.Events {
         frames.add(HexFormat.of().formatHex(frame));
         listener.accept(frame);
     }
+
+    @Override
+    public void closed() {
+        // a raw app in tests does not reconnect
+    }
 }

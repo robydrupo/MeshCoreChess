@@ -93,6 +93,10 @@ public final class FakeRadio implements SimulatedMesh.Node {
     private final List<byte[]> offlineQueue = new ArrayList<>();
     private final Set<String> seenPackets = new HashSet<>();
     private int failingSends;
+    /** The Bluetooth link is down and connection attempts fail (dropped and kept down, or the radio booting). */
+    private boolean linkDown;
+    /** Counts link drops: a frame queued for an app whose link has since dropped is lost. */
+    private int linkGeneration;
 
     public FakeRadio(String name, VirtualScheduler scheduler, SimulatedMesh mesh) {
         this(name, FakeKeys.forName(name), scheduler, mesh);
@@ -189,6 +193,10 @@ public final class FakeRadio implements SimulatedMesh.Node {
             public void open(Events events) {
                 scheduler.post(() -> {
                     connectionAttemptTimes.add(scheduler.nowMillis());
+                    if (linkDown) {
+                        events.failed(Failure.NOT_FOUND);
+                        return;
+                    }
                     if (refusalsLeft > 0) {
                         refusalsLeft--;
                         events.failed(Failure.BUSY);
@@ -422,9 +430,65 @@ public final class FakeRadio implements SimulatedMesh.Node {
 
     private void reply(byte[] frame) {
         RadioLink.Events to = app;
+        int generation = linkGeneration;
         if (to != null) {
-            scheduler.post(() -> to.frame(frame));
+            scheduler.post(() -> {
+                if (generation == linkGeneration) {
+                    to.frame(frame); // a frame for a link that has dropped since is lost
+                }
+            });
         }
+    }
+
+    /**
+     * The Bluetooth link drops, after the commands the radio already got are handled; their replies, and any push
+     * until an app connects again, are lost: the radio writes frames only while connected (MyMesh.cpp:456, 572, 616).
+     * The app may connect again at once.
+     */
+    public void dropLink() {
+        scheduler.post(() -> {
+            RadioLink.Events was = app;
+            app = null;
+            linkGeneration++;
+            if (was != null) {
+                was.closed();
+            }
+        });
+    }
+
+    /** The link drops and stays down: connection attempts fail until {@link #linkBack()}. */
+    public void linkDown() {
+        dropLink();
+        scheduler.post(() -> linkDown = true);
+    }
+
+    public void linkBack() {
+        linkDown = false;
+    }
+
+    /** How long the fake takes to boot: off air and not connectable meanwhile (fictional figure). */
+    public static final long BOOT_MILLIS = 5_000;
+
+    /**
+     * The radio restarts: the link drops, and what lives only in RAM is lost: the offline queue (MyMesh.cpp:225-245),
+     * the expected-ACK table (MyMesh.cpp:1146-1151) and the seen-packets table. Contacts and their learned paths are
+     * in flash (saved 5 s after a change: MyMesh.cpp:396-401, 112; DataStore.cpp:308-310) and stay. The clock is
+     * kept (the client does not set it: MES-14 open item).
+     */
+    public void restart() {
+        linkDown();
+        scheduler.post(() -> {
+            mesh.remove(name);
+            offlineQueue.clear();
+            for (ExpectedAck row : expectedAcks) {
+                row.ack = null;
+            }
+            seenPackets.clear();
+        });
+        scheduler.schedule(BOOT_MILLIS, () -> {
+            mesh.restore(name);
+            linkDown = false;
+        });
     }
 
     /**
