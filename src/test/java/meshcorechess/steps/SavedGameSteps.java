@@ -75,6 +75,35 @@ public class SavedGameSteps {
         assertEquals(java.util.List.of(), c.notices(), "no alarm");
     }
 
+    private static final java.util.List<String> FOOLS_MATE = java.util.List.of("f2-f3", "e7-e5", "g2-g4", "d8-h4");
+
+    /** Rocca (White) is mated in two moves. */
+    @io.cucumber.java.en.Given("a finished game")
+    public void aFinishedGame() {
+        PlaySteps play = new PlaySteps(world);
+        play.playingGame("Rocca", "Colle", "Kq", "Rocca");
+        for (int i = 0; i < FOOLS_MATE.size(); i++) {
+            assertTrue(play.play(i % 2 == 0 ? "Rocca" : "Colle", FOOLS_MATE.get(i)));
+            world.letMessagesTravel();
+        }
+        assertEquals("Checkmate, Black wins", world.player("Rocca").client().result("Colle"));
+    }
+
+    /** Also after the client was closed and opened again: finished games are kept. */
+    @Then("{word} can review its moves, read-only")
+    public void canReview(String who) {
+        String other = opponent(who);
+        world.stopClient(who);
+        world.startClientAgain(who);
+        var c = world.player(who).client();
+        assertEquals(FOOLS_MATE, c.review(other));
+        assertEquals("Checkmate, Black wins", c.result(other));
+        int air = world.mesh.airLog().size();
+        assertEquals(false, new PlaySteps(world).play(who, "a2-a3"), "read-only");
+        world.letMessagesTravel();
+        assertEquals(air, world.mesh.airLog().size(), "nothing on air");
+    }
+
     static String opponent(String who) {
         return who.equals("Rocca") ? "Colle" : "Rocca";
     }

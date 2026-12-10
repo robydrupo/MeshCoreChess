@@ -13,3 +13,7 @@ Feature: Restart and saved games
     And Rocca opens the client again
     Then the move is sent
     And Colle sees it once
+
+  Scenario: Review a finished game
+    Given a finished game
+    Then Rocca can review its moves, read-only
