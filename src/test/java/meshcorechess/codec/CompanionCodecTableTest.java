@@ -1,0 +1,42 @@
+package meshcorechess.codec;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.util.HexFormat;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.TestFactory;
+
+import meshcorechess.companion.CompanionCodec;
+
+/**
+ * The client's companion codec against {@code specs/codec/frames.md}, each row in the direction the client uses it:
+ * app→radio rows are encoded from their meaning and must give the row's bytes; radio→app rows are decoded and must
+ * give the row's meaning. Rows of frames the client does not use yet are reported as skipped.
+ */
+class CompanionCodecTableTest {
+
+    /** Commands the client sends. */
+    static final Set<String> COMMANDS = Set.of("app_start", "device_query", "get_contacts", "get_device_time");
+    /** Radio frames the client reads. */
+    static final Set<String> RESPONSES = Set.of("ok", "error", "self_info", "device_info", "contacts_start",
+            "contact", "end_of_contacts", "curr_time");
+
+    @TestFactory
+    Stream<DynamicTest> clientCodecMatchesTheTable() throws Exception {
+        return FrameTable.read(FrameTable.FRAMES).rows().stream().map(row ->
+                DynamicTest.dynamicTest(row.direction() + ": " + row.caseName(), () -> {
+                    if (row.direction().equals("app→radio")) {
+                        assumeTrue(COMMANDS.contains(row.name()), "the client does not send " + row.name() + " yet");
+                        byte[] encoded = CompanionCodec.encode(Meanings.command(row.name(), row.fields(), row.text()));
+                        assertEquals(HexFormat.of().formatHex(row.bytes()), HexFormat.of().formatHex(encoded));
+                    } else {
+                        assumeTrue(RESPONSES.contains(row.name()), "the client does not read " + row.name() + " yet");
+                        assertEquals(row.meaning(), Meanings.of(CompanionCodec.decode(row.bytes())));
+                    }
+                }));
+    }
+}

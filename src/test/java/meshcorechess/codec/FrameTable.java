@@ -42,6 +42,16 @@ public record FrameTable(List<Row> rows) {
             return fields;
         }
 
+        /** The quoted text field of the meaning (e.g. a message's text), without quotes; null if none. */
+        public String text() {
+            for (String part : meaning.split(" {2,}")) {
+                if (part.startsWith("\"") && part.endsWith("\"")) {
+                    return part.substring(1, part.length() - 1);
+                }
+            }
+            return null;
+        }
+
         private static final Pattern FIELD = Pattern.compile("([a-z_]+)=(.*)");
     }
 
