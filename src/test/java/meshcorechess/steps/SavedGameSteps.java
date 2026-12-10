@@ -44,6 +44,37 @@ public class SavedGameSteps {
         assertEquals("g1-f3", world.player(other).client().lastMove(who));
     }
 
+    @When("{word} plays a move and the client crashes before the radio gets it")
+    public void playsAndCrashes(String who) {
+        new PlaySteps(world).playingGame("Rocca", "Colle", "Kq", who);
+        world.airMark = world.mesh.airLog().size();
+        assertTrue(new PlaySteps(world).play(who, "e2-e4"));
+        world.stopClient(who); // saved, but the frame never reaches the radio
+        world.letMessagesTravel();
+        assertEquals(java.util.List.of(), world.mesh.airLog().subList(world.airMark, world.mesh.airLog().size()),
+                "nothing went on air");
+    }
+
+    @When("{word} opens the client again")
+    public void opensAgain(String who) {
+        world.startClientAgain(who);
+    }
+
+    @Then("the move is sent")
+    public void theMoveIsSent() {
+        assertEquals("Delivered", world.player("Rocca").client().myMoveState("Colle").label());
+        assertEquals(1, world.mesh.airLog().subList(world.airMark, world.mesh.airLog().size()).stream()
+                .filter(a -> a.from().equals("Rocca") && a.kind().equals("DM")).count(), "on air once");
+    }
+
+    @Then("{word} sees it once")
+    public void seesItOnce(String who) {
+        var c = world.player(who).client();
+        assertEquals("e2-e4", c.lastMove(opponent(who)));
+        assertTrue(c.games().get(0).yourTurn(), "applied once");
+        assertEquals(java.util.List.of(), c.notices(), "no alarm");
+    }
+
     static String opponent(String who) {
         return who.equals("Rocca") ? "Colle" : "Rocca";
     }

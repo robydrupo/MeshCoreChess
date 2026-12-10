@@ -7,3 +7,9 @@ Feature: Restart and saved games
     Given Rocca and Colle are playing
     When Rocca closes the client and opens it again
     Then Rocca sees the same board, the same turn and the same state of the last move
+
+  Scenario: Crash right after making a move
+    When Rocca plays a move and the client crashes before the radio gets it
+    And Rocca opens the client again
+    Then the move is sent
+    And Colle sees it once
