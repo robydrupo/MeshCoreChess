@@ -62,3 +62,22 @@ tasks.register<JavaExec>("demo") {
     mainClass = "meshcorechess.demo.TwoPlayerDemo"
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
+
+// Tests on the owner's real radio (MES-18): run only by the owner. Without -Psend=yes nothing is transmitted.
+// ./gradlew radioTest -Pradio="MeshCore-..." [-Psend=yes -Pcontact="..."] [-Plistener="MeshCore-..."]
+tasks.register<Test>("radioTest") {
+    group = "verification"
+    description = "Tests on a real radio over Bluetooth (owner only; see RealRadioTest)."
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform { includeTags("radio") }
+    filter { includeTestsMatching("meshcorechess.radio.*") }
+    outputs.upToDateWhen { false }
+    for (p in listOf("radio", "send", "contact", "listener")) {
+        project.findProperty(p)?.let { systemProperty(p, it.toString()) }
+    }
+    testLogging {
+        events("passed", "skipped", "failed")
+        showStandardStreams = true
+    }
+}
