@@ -168,7 +168,7 @@ final class Games {
     private void sendInGame(Game g, GameMessage m, boolean move) {
         Runnable go = () -> {
             g.lastSent = m;
-            track(g, out.send(g.opponent, GameCodec.encode(m)), move);
+            track(g, out.send(g.opponent, GameCodec.encode(m)), move, true);
         };
         if (g.waiting.isEmpty() && (g.inFlight == null || g.inFlight.isDone())) {
             go.run();
@@ -178,13 +178,15 @@ final class Games {
     }
 
     /** Follows a sent game message: the next waiting one goes once it is delivered; the silence clock starts. */
-    private void track(Game g, Delivery sent, boolean move) {
+    private void track(Game g, Delivery sent, boolean move, boolean startsSilence) {
         g.inFlight = sent;
         if (move) {
             g.myLast = sent;
         }
         sent.whenDone(() -> {
-            g.deliveredAt = scheduler.nowMillis();
+            if (startsSilence) {
+                g.deliveredAt = scheduler.nowMillis();
+            }
             Runnable next = g.waiting.poll();
             if (next != null) {
                 next.run();
@@ -217,7 +219,7 @@ final class Games {
         Game g = game(opponentName);
         g.lastNudge = scheduler.nowMillis();
         track(g, out.send(g.opponent, GameCodec.encode(confirm(g.lastSent))),
-                g.lastSent instanceof GameMessage.Move);
+                g.lastSent instanceof GameMessage.Move, false); // the silence goes on: §10's 30 min apply
     }
 
     private static GameMessage confirm(GameMessage m) {
