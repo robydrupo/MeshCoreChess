@@ -27,8 +27,8 @@ window. Nothing goes near a real radio.
 
 - [ ] Switch Colle's radio off, Rocca moves: "Sending" for about two minutes, then "Not delivered" and Retry is enabled.
 - [ ] Switch Colle's radio on, press Retry: "Delivered".
-- [ ] With Colle's radio off and Rocca's move "Not delivered": switch it on and wait (no Retry): it stays "Not
-      delivered" (adverts are not simulated in the demo; Retry is the way).
+- [ ] With Rocca's move "Not delivered" and Colle's radio on again, "Hear Colle's advert" on Rocca's row: the move
+      goes again by itself, "Delivered". A second advert within 10 minutes sends nothing more.
 - [ ] After a delivered move, "+1 hour": Nudge is enabled on the waiting side; pressing it gives "Seen, Colle to move".
 - [ ] "Drop Bluetooth" on Rocca: the radio line says "Reconnecting", then "Connected" within a second or two; the game
       is unchanged.

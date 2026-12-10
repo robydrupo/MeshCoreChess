@@ -80,12 +80,13 @@ public final class TwoPlayerDemo {
 
     private JFrame controls(FakeRadio rocca, FakeRadio colle) {
         JFrame f = new JFrame("Demo controls (fake radios only)");
-        JPanel p = new JPanel(new GridLayout(0, 4, 6, 6));
+        JPanel p = new JPanel(new GridLayout(0, 5, 6, 6));
         p.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
         p.add(clock);
         p.add(button("+1 minute", () -> forward(60_000)));
         p.add(button("+10 minutes", () -> forward(10 * 60_000)));
         p.add(button("+1 hour", () -> forward(3_600_000)));
+        p.add(new JLabel());
         for (FakeRadio r : new FakeRadio[] {rocca, colle}) {
             p.add(new JLabel(r.name() + "'s radio:"));
             JToggleButton off = new JToggleButton("Switch off");
@@ -101,6 +102,8 @@ public final class TwoPlayerDemo {
             p.add(off);
             p.add(button("Drop Bluetooth", r::dropLink));
             p.add(button("Restart radio", r::restart));
+            String other = r == rocca ? colle.name() : rocca.name();
+            p.add(button("Hear " + other + "'s advert", () -> r.hearAdvertFrom(other)));
         }
         f.setContentPane(p);
         f.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
