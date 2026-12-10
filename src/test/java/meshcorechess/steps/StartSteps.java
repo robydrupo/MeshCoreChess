@@ -139,9 +139,16 @@ public final class StartSteps {
                 who + " sees " + notices + ", last move: " + moveState);
     }
 
+    /** Accepts the open draw offer if there is one (MES-11, owner's OK), else the one invite. */
     @When("{word} accepts")
     public void accepts(String who) {
         Player p = world.player(who);
+        String opponent = other(who);
+        if (!p.client().games().isEmpty() && p.client().drawOffered(opponent)) {
+            p.client().acceptDraw(opponent);
+            world.letMessagesTravel();
+            return;
+        }
         List<InviteView> invites = p.client().invites();
         assertEquals(1, invites.size(), who + " has one invite to answer");
         p.client().accept(invites.get(0).from());
