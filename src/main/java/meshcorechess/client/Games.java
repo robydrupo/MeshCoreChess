@@ -167,6 +167,11 @@ final class Games {
         out.send(i.from, GameCodec.encode(new GameMessage.Close(i.game, GameMessage.CloseReason.DECLINED)));
     }
 
+    /** At most one "game not found" per contact and game per hour (protocol §6 rules 1-2). */
+    static final long NOT_FOUND_INTERVAL_MILLIS = 3_600_000;
+    /** When "game not found" was last sent, by contact key and game. */
+    private final java.util.Map<String, Long> notFoundSent = new java.util.HashMap<>();
+
     /** A text from a contact: a game message, or chat. */
     void received(Contact from, String text) {
         Optional<GameMessage> decoded = GameCodec.decode(text);
@@ -202,8 +207,7 @@ final class Games {
             Outgoing o = outgoing.stream().filter(x -> same(x.to, from) && x.game.equals(a.game())).findFirst()
                     .orElse(null);
             if (o == null) {
-                // §8.1: an accept for an expired or unknown invite
-                out.send(from, GameCodec.encode(new GameMessage.Close(a.game(), GameMessage.CloseReason.UNKNOWN_GAME)));
+                notFound(from, a.game()); // §8.1: an accept for an expired or unknown invite
                 return;
             }
             outgoing.remove(o);
@@ -215,12 +219,19 @@ final class Games {
                 Outgoing o = outgoing.stream().filter(x -> same(x.to, from) && x.game.equals(v.game())).findFirst()
                         .orElse(null);
                 if (o == null) {
-                    return; // unknown game: X u comes with MES-10
+                    notFound(from, v.game()); // §6 rule 1
+                    return;
                 }
                 // §8.1: the accept was lost; the accepter (White) moved, so the invite was accepted
                 outgoing.remove(o);
                 g = new Game(from, o.game, o.colour, o.colour);
                 games.add(g);
+            }
+            if (g.result != null) {
+                if (!isDuplicate(g, v)) {
+                    notFound(from, v.game()); // §6 rule 2; a retry of the final move is only a duplicate
+                }
+                return;
             }
             receivedMove(g, v);
         } else if (m instanceof GameMessage.Close x) {
@@ -246,6 +257,18 @@ final class Games {
                 }
             }
         }
+    }
+
+    /** {@code X GG u} at most once per contact and game per hour; never in answer to an X (§6 rules 1-2). */
+    private void notFound(Contact to, String game) {
+        String key = java.util.HexFormat.of().formatHex(to.publicKey()) + "/" + game;
+        Long last = notFoundSent.get(key);
+        long now = scheduler.nowMillis();
+        if (last != null && now - last < NOT_FOUND_INTERVAL_MILLIS) {
+            return;
+        }
+        notFoundSent.put(key, now);
+        out.send(to, GameCodec.encode(new GameMessage.Close(game, GameMessage.CloseReason.UNKNOWN_GAME)));
     }
 
     /** §6 rule 3: the next ply, the opponent's turn, legal, and the same checksum after it. */
