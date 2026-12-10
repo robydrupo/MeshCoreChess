@@ -100,6 +100,7 @@ final class Meanings {
             case "get_contacts" -> new Command.GetContacts();
             case "get_device_time" -> new Command.GetDeviceTime();
             case "sync_next_message" -> new Command.SyncNextMessage();
+            case "reset_path" -> new Command.ResetPath(HexFormat.of().parseHex(f.get("key")));
             case "send_text" -> new Command.SendText(HexFormat.of().parseHex(f.get("to")),
                     TEXT_TYPES.indexOf(f.get("type")), Integer.parseInt(f.get("attempt")),
                     Long.parseLong(f.get("timestamp")), text);

@@ -17,7 +17,10 @@ import java.util.regex.Pattern;
  */
 public record FrameTable(List<Row> rows) {
 
+    /** Rows copied unchanged from MeshMac. */
     public static final Path FRAMES = Path.of("specs/codec/frames.md");
+    /** Rows only this project has. */
+    public static final Path FRAMES_LOCAL = Path.of("specs/codec/frames-local.md");
 
     public record Row(String line, String caseName, String direction, byte[] bytes, String meaning) {
 
