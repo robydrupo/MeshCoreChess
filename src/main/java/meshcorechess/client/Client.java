@@ -378,6 +378,26 @@ public final class Client {
         return d != null && d.state() == MoveState.NOT_DELIVERED;
     }
 
+    /** At most one automatic resend per opponent in this time (protocol §7.2, §10). */
+    static final long HEARD_RESEND_EVERY_MILLIS = 10 * 60_000;
+    /** When a message to a contact was last resent because they were heard, by key prefix (in memory only). */
+    private final java.util.Map<String, Long> heardResends = new java.util.HashMap<>();
+
+    /** §7.2: the opponent was heard (advert or a message): a move "Not delivered" goes again, once per 10 min. */
+    private void heard(Contact c) {
+        if (!canRetry(c.name())) {
+            return;
+        }
+        String key = java.util.HexFormat.of().formatHex(c.publicKey(), 0, 6);
+        Long last = heardResends.get(key);
+        long now = scheduler.nowMillis();
+        if (last != null && now - last < HEARD_RESEND_EVERY_MILLIS) {
+            return;
+        }
+        heardResends.put(key, now);
+        retry(c.name());
+    }
+
     /** Sends the last message to {@code opponent} again, as a new sequence of attempts (protocol §7.2). */
     public void retry(String opponent) {
         if (!canRetry(opponent)) {
@@ -541,10 +561,16 @@ public final class Client {
                 if (!games.received(from, m.text())) {
                     chatWith(from).add(new ChatLine(false, m.text())); // not a game message: chat (§3)
                 }
+                heard(from); // after the message: if it shows my move arrived, nothing is resent
             }
             send(new Command.SyncNextMessage());
         } else if (r instanceof Response.NoMoreMessages) {
             fetching = false;
+        } else if (r instanceof Response.Advert a) {
+            Contact from = contactByPrefix(Arrays.copyOf(a.publicKey(), 6));
+            if (from != null) {
+                heard(from);
+            }
         } else if (r instanceof Response.Sent sent) {
             if (awaitingReply.poll() instanceof Sending s) {
                 s.errors = 0;
