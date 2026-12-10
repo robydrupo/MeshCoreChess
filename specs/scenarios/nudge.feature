@@ -13,3 +13,8 @@ Feature: Nudge
     When Rocca nudges
     Then Colle's board shows the move
     And Rocca sees "Seen, Colle to move"
+
+  Scenario: The opponent's move never reached me
+    Given Colle moved but the move never reached Rocca
+    When Rocca nudges
+    Then Rocca's board shows Colle's move
