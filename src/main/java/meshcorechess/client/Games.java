@@ -11,6 +11,7 @@ import meshcorechess.game.Digits;
 import meshcorechess.game.GameCodec;
 import meshcorechess.game.GameMessage;
 import meshcorechess.game.GameMessage.Colour;
+import meshcorechess.rules.Ending;
 import meshcorechess.rules.Rules;
 import meshcorechess.time.Scheduler;
 
@@ -45,6 +46,8 @@ final class Games {
         int ply;
         String lastMove;
         Delivery myLast;
+        /** How the game ended, or null while it goes on. */
+        String result;
 
         Game(Contact opponent, String game, Colour yours, Colour inviter) {
             this.opponent = opponent;
@@ -64,6 +67,19 @@ final class Games {
             ply++;
             moves.add(from + "," + to + "," + (int) promotion);
             lastMove = square(from) + "-" + square(to) + (promotion == 0 ? "" : "=" + promotion);
+            result = result(rules.ending(), rules.whiteToMove());
+        }
+
+        /** §8.3: both clients see the same ending from the same moves; nothing more is sent. */
+        private static String result(Ending e, boolean whiteToMove) {
+            return switch (e) {
+                case CHECKMATE -> "Checkmate, " + (whiteToMove ? "Black" : "White") + " wins";
+                case STALEMATE -> "Draw by stalemate";
+                case INSUFFICIENT_MATERIAL -> "Draw by insufficient material";
+                case FIFTY_MOVES -> "Draw by the 50-move rule";
+                case THREEFOLD_REPETITION -> "Draw by threefold repetition";
+                case NONE -> null;
+            };
         }
     }
 
@@ -111,7 +127,7 @@ final class Games {
     /** Plays the player's move; false (nothing sent) if it is not their turn or the move is illegal. */
     boolean play(String opponentName, int from, int to, char promotion) {
         Game g = game(opponentName);
-        if (g == null || !g.rules.isLegal(from, to, promotion)) { // the rules also refuse the side not to move
+        if (g == null || g.result != null || !g.rules.isLegal(from, to, promotion)) { // the rules also refuse the side not to move
             return false;
         }
         g.apply(from, to, promotion);
@@ -123,6 +139,11 @@ final class Games {
     String lastMove(String opponentName) {
         Game g = game(opponentName);
         return g == null ? null : g.lastMove;
+    }
+
+    String result(String opponentName) {
+        Game g = game(opponentName);
+        return g == null ? null : g.result;
     }
 
     MoveState myMoveState(String opponentName) {

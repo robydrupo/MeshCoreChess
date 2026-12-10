@@ -169,6 +169,11 @@ public final class Client {
         return games.myMoveState(opponent);
     }
 
+    /** How the game with this opponent ended, e.g. "Draw by stalemate", or null while it goes on. */
+    public String result(String opponent) {
+        return games.result(opponent);
+    }
+
     /** The player's games. */
     public List<GameView> games() {
         return games.games();
