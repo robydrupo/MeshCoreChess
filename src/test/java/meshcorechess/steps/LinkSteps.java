@@ -30,13 +30,24 @@ public class LinkSteps {
         world.letMessagesTravel();
     }
 
-    /** Rocca has just played e2-e4: the radio has the command but has not answered yet. */
+    /**
+     * Rocca has just played e2-e4: "Sending" = the radio has the command but has not answered yet; "Not delivered" =
+     * the opponent's radio was off while all attempts ran out, and is on again (MES-16, owner's OK).
+     */
     @Given("{word}'s move is {string}")
     public void moveIs(String who, String state) {
         PlaySteps play = new PlaySteps(world);
         play.playingGame("Rocca", "Colle", "Kq", who);
+        String other = opponent(who);
+        if (state.equals("Not delivered")) {
+            world.mesh.remove(other);
+        }
         assertTrue(play.play(who, "e2-e4"));
-        assertEquals(state, world.player(who).client().myMoveState(opponent(who)).label());
+        if (state.equals("Not delivered")) {
+            world.scheduler.advance(120_000);
+            world.mesh.restore(other);
+        }
+        assertEquals(state, world.player(who).client().myMoveState(other).label());
     }
 
     /** The link drops; the client finds it again by itself (the first attempt is 1 s later, §7.5). */
