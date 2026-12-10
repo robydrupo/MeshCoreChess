@@ -23,6 +23,10 @@ public sealed interface Command {
     record SyncNextMessage() implements Command {
     }
 
+    /** CMD_RESET_PATH (13): forget a contact's path, so the next message floods (MyMesh.cpp:1308-1313). */
+    record ResetPath(byte[] publicKey) implements Command {
+    }
+
     /** CMD_DEVICE_QUERY (22): the protocol version the app speaks (MyMesh.cpp:1045-1046). */
     record DeviceQuery(int appVersion) implements Command {
     }

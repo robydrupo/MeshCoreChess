@@ -18,6 +18,7 @@ public final class CompanionCodec {
     static final int CMD_GET_CONTACTS = 4;
     static final int CMD_GET_DEVICE_TIME = 5;
     static final int CMD_SYNC_NEXT_MESSAGE = 10;
+    static final int CMD_RESET_PATH = 13;
     static final int CMD_DEVICE_QUERY = 22;
 
     static final int RESP_CODE_OK = 0;
@@ -70,6 +71,13 @@ public final class CompanionCodec {
             w.u32(t.timestamp());
             w.raw(t.toPrefix());
             w.raw(text);
+        } else if (command instanceof Command.ResetPath p) {
+            // MyMesh.cpp:1308-1313: the contact's full 32-byte key
+            if (p.publicKey().length != PUB_KEY_SIZE) {
+                throw new IllegalArgumentException("public key must be " + PUB_KEY_SIZE + " bytes");
+            }
+            w.u8(CMD_RESET_PATH);
+            w.raw(p.publicKey());
         } else if (command instanceof Command.SyncNextMessage) {
             w.u8(CMD_SYNC_NEXT_MESSAGE);
         } else if (command instanceof Command.GetContacts) {

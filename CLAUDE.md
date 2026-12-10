@@ -28,7 +28,9 @@ JUnit 5 + Cucumber-JVM.
   behaviour cited from `../firmware`), `SimulatedMesh` (air log with sizes on air), `VirtualScheduler` (virtual
   clock: no sleeps in tests). The fake's frame encoder is written from the firmware, separately from the client's
   codec.
-- **Codec tables:** `specs/codec/*.md`.
+- **Codec tables:** `specs/codec/*.md`. `frames.md` holds rows copied unchanged from MeshMac (a test checks they
+  still match); rows MeshMac does not have go in `frames-local.md`. Never edit another app (MeshMac, `../firmware`)
+  from this project, not even its tables.
 - Test-first, one test at a time: write it, run it and **see it fail for the right reason**, write the minimum
   code, see it pass, refactor.
 - `specs/` and existing tests are the owner's contract: changes need the owner's explicit OK and go in their own
