@@ -18,3 +18,8 @@ Feature: Nudge
     Given Colle moved but the move never reached Rocca
     When Rocca nudges
     Then Rocca's board shows Colle's move
+
+  Scenario: The opponent is gone
+    Given Colle's radio is off
+    When Rocca nudges
+    Then Rocca sees "Not delivered"

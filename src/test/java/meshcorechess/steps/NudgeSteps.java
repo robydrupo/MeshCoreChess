@@ -98,6 +98,15 @@ public class NudgeSteps {
         assertEquals("e2-e4", world.player(who).client().lastMove(opponent(who)));
     }
 
+    /** After Rocca's move was delivered; an hour of silence follows. */
+    @Given("{word}'s radio is off")
+    public void radioOff(String who) {
+        String other = opponent(who);
+        new PlaySteps(world).moveIs(other, "e2-e4", "Delivered");
+        world.mesh.remove(who);
+        world.scheduler.advance(HOUR);
+    }
+
     @When("{word} nudges")
     public void nudges(String who) {
         String other = opponent(who);
