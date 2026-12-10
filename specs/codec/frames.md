@@ -4,8 +4,10 @@ Rows copied **unchanged** from `MeshMac/Specs/codec/frames.md`, only for the fra
 `FramesTablePinTest` checks that every row below is still identical to a row there; change a row in MeshMac first
 (with the owner's OK), then copy it here.
 
-Each row is a stateless test case: the runner decodes `hex` and compares the result with `meaning`
-field by field, then re-encodes the decoded frame (both directions) and compares it with `hex`.
+Each row is a stateless test case. In MeshMac the runner decodes `hex`, compares the result with `meaning`, then
+re-encodes it. This project's runner checks each row in the direction the client uses it: an app→radio row is
+encoded from its `meaning` and must give `hex`; a radio→app row is decoded from `hex` and must give `meaning`. Rows
+of frames the client does not use are reported as skipped.
 
 Rows use **fictional data**. Layouts come from the official spec (https://docs.meshcore.io/companion_protocol/)
 or the companion firmware v1.18.0 (`MyMesh.cpp` = `examples/companion_radio/MyMesh.cpp`), cited in `source`; the
