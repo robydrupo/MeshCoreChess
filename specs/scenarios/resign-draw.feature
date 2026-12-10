@@ -11,3 +11,8 @@ Feature: Resign, draw, abandon
     When Rocca offers a draw
     And Colle accepts
     Then both see "Draw by agreement"
+
+  Scenario: Draw offer declined, or answered with a move
+    When Rocca offers a draw
+    And Colle declines, or plays a move instead
+    Then the game goes on and the offer is gone
