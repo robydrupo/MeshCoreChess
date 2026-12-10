@@ -35,6 +35,9 @@ public final class FakeRadio {
     private static final int SEND_TIMEOUT_BASE_MILLIS = 500;
     private static final int DIRECT_SEND_PERHOP_FACTOR = 6;
     private static final int DIRECT_SEND_PERHOP_EXTRA_MILLIS = 250;
+    private static final int FLOOD_SEND_TIMEOUT_FACTOR = 16;
+    /** Delay of the reciprocal path return (Mesh.cpp:177). */
+    private static final int RECIPROCAL_PATH_DELAY = 500;
     /** BaseChatMesh.cpp:10. */
     private static final int TXT_ACK_DELAY = 200;
     /** Fictional: every packet takes 100 ms on air (the firmware asks the radio chip, getEstAirtimeFor). */
@@ -49,7 +52,21 @@ public final class FakeRadio {
     /** Fictional radio clock at the start of every test: 2026-01-01 00:00:00 UTC. */
     private static final long START_EPOCH_SECONDS = 1_767_225_600L;
 
-    private record FakeContact(String name, byte[] key, int type, long lastmod, boolean neighbour) {
+    /** A contact as the radio stores it; {@code routeKnown} = out_path set (0 hops: all radios are neighbours). */
+    private static final class FakeContact {
+        final String name;
+        final byte[] key;
+        final int type;
+        final long lastmod;
+        boolean routeKnown;
+
+        FakeContact(String name, byte[] key, int type, long lastmod, boolean routeKnown) {
+            this.name = name;
+            this.key = key;
+            this.type = type;
+            this.lastmod = lastmod;
+            this.routeKnown = routeKnown;
+        }
     }
 
     /** One row of the expected-ACK table (MyMesh.cpp:1146-1151). */
@@ -165,8 +182,8 @@ public final class FakeRadio {
             reply(FakeFrames.contactsStart(contacts.size()));
             long mostRecent = 0;
             for (FakeContact c : contacts) {
-                reply(FakeFrames.contact(c.name, c.key, c.type, 0, FakeFrames.Route.UNKNOWN, START_EPOCH_SECONDS,
-                        0, 0, c.lastmod));
+                FakeFrames.Route route = c.routeKnown ? new FakeFrames.Route(0, 1, new byte[0]) : FakeFrames.Route.UNKNOWN;
+                reply(FakeFrames.contact(c.name, c.key, c.type, 0, route, START_EPOCH_SECONDS, 0, 0, c.lastmod));
                 mostRecent = Math.max(mostRecent, c.lastmod);
             }
             reply(FakeFrames.endOfContacts(mostRecent));
@@ -197,9 +214,7 @@ public final class FakeRadio {
             return;
         }
         String text = new String(f, 13, f.length - 13, StandardCharsets.UTF_8);
-        if (!to.neighbour) {
-            throw new UnsupportedOperationException("flood sending is not in the fake radio yet (MES-8)");
-        }
+        boolean flood = !to.routeKnown; // no out_path: flood (BaseChatMesh.cpp:493-501); no region set, so unscoped
         byte[] ack = ackHash(timestamp, attempt, text, key);
         ExpectedAck row = expectedAcks[nextAckIdx];
         row.ack = ack;
@@ -207,19 +222,21 @@ public final class FakeRadio {
         nextAckIdx = (nextAckIdx + 1) % EXPECTED_ACK_TABLE_SIZE;
 
         int bytes = AirSize.dm(f.length - 13, attempt, 0, false);
-        if (mesh.transmit(scheduler.nowMillis(), name, "DM", "direct", bytes)) {
+        if (mesh.transmit(scheduler.nowMillis(), name, "DM", flood ? "flood" : "direct", bytes)) {
             FakeRadio target = mesh.radio(to.key);
             if (target != null) {
-                scheduler.schedule(AIRTIME_MILLIS, () -> target.receiveText(key, timestamp, attempt, text));
+                scheduler.schedule(AIRTIME_MILLIS, () -> target.receiveText(key, timestamp, attempt, text, flood));
             }
         }
-        long estTimeout = SEND_TIMEOUT_BASE_MILLIS
-                + (long) (AIRTIME_MILLIS * DIRECT_SEND_PERHOP_FACTOR + DIRECT_SEND_PERHOP_EXTRA_MILLIS) * (0 + 1);
-        reply(FakeFrames.sent(false, u32(ack, 0), estTimeout));
+        long estTimeout = flood
+                ? SEND_TIMEOUT_BASE_MILLIS + (long) FLOOD_SEND_TIMEOUT_FACTOR * AIRTIME_MILLIS
+                : SEND_TIMEOUT_BASE_MILLIS
+                        + (long) (AIRTIME_MILLIS * DIRECT_SEND_PERHOP_FACTOR + DIRECT_SEND_PERHOP_EXTRA_MILLIS) * (0 + 1);
+        reply(FakeFrames.sent(flood, u32(ack, 0), estTimeout));
     }
 
     /** A text message heard on air (BaseChatMesh::onPeerDataRecv 238-267, MyMesh::queueMessage 427-460). */
-    private void receiveText(byte[] fromKey, long timestamp, int attempt, String text) {
+    private void receiveText(byte[] fromKey, long timestamp, int attempt, String text, boolean flood) {
         FakeContact from = contactByKey(fromKey);
         if (from == null) {
             return; // not a contact: cannot be decrypted, no ACK (Mesh.cpp:147-186)
@@ -228,7 +245,8 @@ public final class FakeRadio {
         if (!seenPackets.add(packetHash)) {
             return; // already seen (Mesh.cpp:94-142)
         }
-        byte[] frame = FakeFrames.contactMessageV3(fromKey, SNR, FakeFrames.PATH_DIRECT, timestamp, text);
+        // path byte: the flood's path length (0 hops between neighbours), or 0xff if it came direct (MyMesh.cpp:442)
+        byte[] frame = FakeFrames.contactMessageV3(fromKey, SNR, flood ? 0 : FakeFrames.PATH_DIRECT, timestamp, text);
         if (offlineQueue.size() < OFFLINE_QUEUE_SIZE) {
             offlineQueue.add(frame);
         } // else: full and no channel messages to evict: the new message is dropped (MyMesh.cpp:225-241)
@@ -236,18 +254,54 @@ public final class FakeRadio {
             reply(FakeFrames.messageWaiting());
         }
         byte[] ack = ackHash(timestamp, attempt, text, fromKey);
-        if (!from.neighbour) {
-            throw new UnsupportedOperationException("flood ACKs are not in the fake radio yet (MES-8)");
-        }
-        // sendAckTo, direct (BaseChatMesh.cpp:44-58); multi_acks is 0 by default (CommonCLI.h:47)
-        scheduler.schedule(TXT_ACK_DELAY, () -> {
-            if (mesh.transmit(scheduler.nowMillis(), name, "ACK", "direct", AirSize.ack(0, false))) {
-                FakeRadio sender = mesh.radio(fromKey);
-                if (sender != null) {
-                    scheduler.schedule(AIRTIME_MILLIS, () -> sender.receiveAck(ack));
+        FakeRadio sender = mesh.radio(fromKey);
+        if (flood) {
+            // the ACK rides in a flooded path return that tells the sender the way here (BaseChatMesh.cpp:258-262)
+            scheduler.schedule(TXT_ACK_DELAY, () -> {
+                if (mesh.transmit(scheduler.nowMillis(), name, "PATH", "flood", AirSize.pathReturn(0, 0, false))
+                        && sender != null) {
+                    scheduler.schedule(AIRTIME_MILLIS, () -> sender.receivePathReturn(key, true, ack));
                 }
+            });
+            return;
+        }
+        // sendAckTo (BaseChatMesh.cpp:44-58): direct if we know the way back, else flood; multi_acks is 0 by
+        // default (CommonCLI.h:47)
+        String route = from.routeKnown ? "direct" : "flood";
+        scheduler.schedule(TXT_ACK_DELAY, () -> {
+            if (mesh.transmit(scheduler.nowMillis(), name, "ACK", route, AirSize.ack(0, false)) && sender != null) {
+                scheduler.schedule(AIRTIME_MILLIS, () -> sender.receiveAck(ack));
             }
         });
+    }
+
+    /**
+     * A path return from {@code fromKey} (onContactPathRecv, BaseChatMesh.cpp:364-376): store the route, push
+     * PATH_UPDATED, process the ACK it carries; if it came by flood, send a reciprocal path return directly
+     * (Mesh.cpp:173-178).
+     */
+    private void receivePathReturn(byte[] fromKey, boolean flood, byte[] ack) {
+        FakeContact from = contactByKey(fromKey);
+        if (from == null) {
+            return;
+        }
+        from.routeKnown = true;
+        if (app != null) {
+            reply(FakeFrames.pathUpdated(fromKey));
+        }
+        if (ack != null) {
+            receiveAck(ack);
+        }
+        if (flood) {
+            FakeRadio other = mesh.radio(fromKey);
+            scheduler.schedule(RECIPROCAL_PATH_DELAY, () -> {
+                // no extra payload: still one cipher block, the same 22 bytes as with an ACK
+                if (mesh.transmit(scheduler.nowMillis(), name, "PATH", "direct", AirSize.pathReturn(0, 0, false))
+                        && other != null) {
+                    scheduler.schedule(AIRTIME_MILLIS, () -> other.receivePathReturn(key, false, null));
+                }
+            });
+        }
     }
 
     /** processAck (MyMesh.cpp:404-425): a matching ACK is pushed once, then forgotten. */

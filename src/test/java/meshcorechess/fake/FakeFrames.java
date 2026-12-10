@@ -23,6 +23,7 @@ final class FakeFrames {
     static final int RESP_CODE_CURR_TIME = 9;
     static final int RESP_CODE_NO_MORE_MESSAGES = 10;
     static final int RESP_CODE_CONTACT_MSG_RECV_V3 = 16;
+    static final int PUSH_CODE_PATH_UPDATED = 0x81;
     static final int PUSH_CODE_SEND_CONFIRMED = 0x82;
     static final int PUSH_CODE_MSG_WAITING = 0x83;
     static final int TXT_TYPE_PLAIN = 0;
@@ -85,6 +86,7 @@ final class FakeFrames {
             case "no_more_messages" -> noMoreMessages();
             case "send_confirmed" -> sendConfirmed(Long.decode(f.get("ack")), Long.parseLong(f.get("round_trip_ms")));
             case "message_waiting" -> messageWaiting();
+            case "path_updated" -> pathUpdated(hex(f.get("key")));
             default -> throw new IllegalArgumentException("the fake radio does not send " + name);
         };
     }
@@ -223,6 +225,14 @@ final class FakeFrames {
         o.u8(PUSH_CODE_SEND_CONFIRMED);
         o.u32(ack);
         o.u32(roundTripMillis);
+        return o.bytes();
+    }
+
+    /** PUSH_CODE_PATH_UPDATED: the contact's full key (onContactPathUpdated, MyMesh.cpp:396-400). */
+    static byte[] pathUpdated(byte[] publicKey) {
+        Out o = new Out();
+        o.u8(PUSH_CODE_PATH_UPDATED);
+        o.raw(publicKey);
         return o.bytes();
     }
 

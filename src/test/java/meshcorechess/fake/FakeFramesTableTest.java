@@ -21,7 +21,7 @@ class FakeFramesTableTest {
     /** The radio→app frames the fake radio sends so far. */
     private static final Set<String> FAKE_SENDS = Set.of(
             "ok", "error", "self_info", "device_info", "contacts_start", "contact", "end_of_contacts", "curr_time",
-            "sent", "contact_message_v3", "no_more_messages", "send_confirmed", "message_waiting");
+            "sent", "contact_message_v3", "no_more_messages", "send_confirmed", "message_waiting", "path_updated");
 
     @TestFactory
     Stream<DynamicTest> fakeFramesMatchTheTable() throws Exception {
