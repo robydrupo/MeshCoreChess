@@ -234,6 +234,11 @@ Integration
   dropped, exactly as the firmware does. Nudge recovers it: air log = `m` DM + ACK, `K` DM + ACK.
 - Nudge retried because its ACK was lost: Colle answers once, not twice.
 
+Decisions (owner): "Seen, Colle to move" is a notice shown when a `K` confirms; the nudge's own delivery is the
+state shown; the silence clock starts when my last message is delivered, any message from the opponent resets it,
+and a nudge does not. "App closed" in the fake = the app's link drops; on reconnecting, the client reads the radio's
+queue (§7.5).
+
 ### 12. Boards differ: full-state resync
 
 Scenarios
