@@ -198,6 +198,9 @@ Integration
 - ACK lost so the move is retried: the opponent's air log shows two ACKs and no other traffic.
 - `X GG u` rate limit: 3 stale moves in 10 minutes → one `X` on air.
 
+Decisions (owner): a move for a finished game also gets one `X GG u` per hour (the `R` / `D a` exceptions come with
+story 10); the client refuses chat over 160 bytes; the chat panel shows both sides, in memory only.
+
 ### 10. Resign, draw, abandon
 
 Scenarios
