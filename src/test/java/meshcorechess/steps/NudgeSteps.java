@@ -1,6 +1,7 @@
 package meshcorechess.steps;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.cucumber.java.en.Given;
@@ -105,6 +106,35 @@ public class NudgeSteps {
         new PlaySteps(world).moveIs(other, "e2-e4", "Delivered");
         world.mesh.remove(who);
         world.scheduler.advance(HOUR);
+    }
+
+    private static final long MINUTE = 60_000;
+
+    /** Rocca's e2-e4 is delivered; Colle's app is closed, so nobody answers while the clock runs. */
+    @Then("the Nudge button appears only after {int} hour of silence")
+    public void nudgeAppearsAfter(int hours) {
+        new PlaySteps(world).moveIs("Rocca", "e2-e4", "Delivered");
+        world.player("Colle").radio().disconnectApp();
+        var rocca = world.player("Rocca").client();
+        assertFalse(rocca.canNudge("Colle"), "not right after Delivered");
+        world.scheduler.advance(hours * HOUR - MINUTE);
+        assertFalse(rocca.canNudge("Colle"), "not a minute before");
+        world.scheduler.advance(MINUTE);
+        assertTrue(rocca.canNudge("Colle"), "after " + hours + " hour of silence");
+    }
+
+    @Then("{word} can nudge at most once every {int} minutes")
+    public void nudgeAtMostEvery(String who, int minutes) {
+        var c = world.player(who).client();
+        String other = opponent(who);
+        c.nudge(other);
+        world.scheduler.advance(MINUTE);
+        assertEquals("Delivered", c.myMoveState(other).label(), "the nudge reached the radio; nobody answers");
+        assertFalse(c.canNudge(other), "not right after a nudge");
+        world.scheduler.advance((minutes - 2) * MINUTE);
+        assertFalse(c.canNudge(other), "not a minute before");
+        world.scheduler.advance(MINUTE);
+        assertTrue(c.canNudge(other), minutes + " minutes after the last nudge");
     }
 
     @When("{word} nudges")

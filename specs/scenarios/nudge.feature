@@ -23,3 +23,7 @@ Feature: Nudge
     Given Colle's radio is off
     When Rocca nudges
     Then Rocca sees "Not delivered"
+
+  Scenario: Nudges are limited
+    Then the Nudge button appears only after 1 hour of silence
+    And Rocca can nudge at most once every 30 minutes
