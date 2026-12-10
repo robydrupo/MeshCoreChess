@@ -150,19 +150,24 @@ Scenarios
 - A move reaches the opponent; boards agree; turn passes.
 - You can't move on the opponent's turn, nor play an illegal move.
 - Checkmate, stalemate, insufficient material, 50-move, threefold: both sides show the same result with no extra
-  message.
+  message ("Checkmate, White/Black wins", "Draw by stalemate", "Draw by insufficient material", "Draw by the 50-move
+  rule", "Draw by threefold repetition", agreed with the owner).
 - States of my last move: Sending → Delivered → Seen (when the opponent moves).
 
 Integration
 - Air log: one DM and one ACK per ply, nothing while a player thinks (virtual clock advanced 1 h: no traffic).
-- First move floods, the reply brings back a path, the next ones go direct.
+- First message floods (in a real game, the invite), the path return brings back the ACK and the path, the next ones
+  go direct.
 - From story 6: the normal start's air log ends with the first move DM + ACK; `A` lost and the accepter is White:
   the first move alone starts the game on the inviter's side.
 - From story 4: GIVEN any game, WHEN any message is sent, THEN its text is at most 11 bytes, except a full board
-  which is exactly 54. A scripted 300-ply game (promotions, castling, en passant, draw offers) on the fake mesh:
+  which is exactly 54. A scripted 300-ply game (promotions, castling, en passant; draw offers are added with
+  story 10) on the fake mesh:
   every DM in the air log is 22 bytes; the first and the last move are the same size.
 
 Other tests: session state machine transitions (unit).
+
+A received move that does not fit shows "Your board differs from Colle's"; recovery is story 12.
 
 ### 8. Reliable sending (retries)
 
