@@ -9,12 +9,18 @@ java {
 
 repositories {
     mavenCentral()
+    // chesslib is published only on JitPack; nothing else may come from there
+    exclusiveContent {
+        forRepository { maven("https://jitpack.io") }
+        filter { includeGroup("com.github.bhlangonijr") }
+    }
 }
 
 val cucumberVersion = "7.15.0"
 val junitVersion = "5.10.2"
 
 dependencies {
+    implementation("com.github.bhlangonijr:chesslib:1.3.7") // Apache-2.0, rules engine (only via meshcorechess.rules)
     testImplementation(platform("org.junit:junit-bom:$junitVersion"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("io.cucumber:cucumber-java:$cucumberVersion")
