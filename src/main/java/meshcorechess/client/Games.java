@@ -57,6 +57,8 @@ final class Games {
         /** The game message I sent last (§7.1: one in flight per game), and the ones waiting for it. */
         Delivery inFlight;
         final java.util.ArrayDeque<Runnable> waiting = new java.util.ArrayDeque<>();
+        /** The boards differ (§7.6): no moves, draw offers or nudges until a full board arrives. */
+        boolean frozen;
         /** The game message I sent last (upper case), for a nudge or an answer to one. */
         GameMessage lastSent;
         /** When my last message became delivered, and when the opponent was last heard (the silence clock). */
@@ -202,7 +204,8 @@ final class Games {
 
     boolean canNudge(String opponentName) {
         Game g = game(opponentName);
-        if (g == null || g.inFlight == null || g.inFlight.state() != MoveState.DELIVERED || g.lastSent == null) {
+        if (g == null || g.frozen || g.inFlight == null || g.inFlight.state() != MoveState.DELIVERED
+                || g.lastSent == null) {
             return false;
         }
         long now = scheduler.nowMillis();
@@ -280,14 +283,14 @@ final class Games {
                 && g.lastSent != null) {
             out.send(g.opponent, GameCodec.encode(g.lastSent));
         } else {
-            notices.add("Your board differs from " + g.opponent.name() + "'s");
+            outOfSync(g);
         }
     }
 
     /** §8.3: {@code D o} at the current ply. */
     void offerDraw(String opponentName) {
         Game g = game(opponentName);
-        if (g == null || g.result != null || g.myOffer != null && g.myOffer == g.ply) {
+        if (g == null || g.result != null || g.frozen || g.myOffer != null && g.myOffer == g.ply) {
             return;
         }
         g.myOffer = g.ply;
@@ -377,7 +380,7 @@ final class Games {
     /** Plays the player's move; false (nothing sent) if it is not their turn or the move is illegal. */
     boolean play(String opponentName, int from, int to, char promotion) {
         Game g = game(opponentName);
-        if (g == null || g.result != null || !g.rules.isLegal(from, to, promotion)) { // the rules also refuse the side not to move
+        if (g == null || g.result != null || g.frozen || !g.rules.isLegal(from, to, promotion)) { // the rules also refuse the side not to move
             return false;
         }
         g.apply(from, to, promotion);
@@ -606,8 +609,24 @@ final class Games {
         out.send(to, GameCodec.encode(new GameMessage.Close(game, GameMessage.CloseReason.UNKNOWN_GAME)));
     }
 
+    /** §7.6: the player is told once, the board freezes, and the client sends nothing on its own. */
+    private void outOfSync(Game g) {
+        if (!g.frozen) {
+            g.frozen = true;
+            notices.add("Your board differs from " + g.opponent.name() + "'s");
+        }
+    }
+
+    boolean boardFrozen(String opponentName) {
+        Game g = game(opponentName);
+        return g != null && g.frozen;
+    }
+
     /** §6 rule 3: the next ply, the opponent's turn, legal, and the same checksum after it. */
     private void receivedMove(Game g, GameMessage.Move v) {
+        if (g.frozen) {
+            return; // §7.6: nothing is applied until a full board arrives
+        }
         if (v.ply() == (g.ply + 1) % 4096 && !g.yourTurn() && g.rules.isLegal(v.from(), v.to(), v.promotion())
                 && g.chain.then(v.from(), v.to(), v.promotion()).check().equals(v.check())) {
             g.apply(v.from(), v.to(), v.promotion());
@@ -616,7 +635,7 @@ final class Games {
             }
         } else if (!isDuplicate(g, v)) {
             // §6 rule 3: wrong ply, illegal move or another history: out of sync; recovery comes with MES-13
-            notices.add("Your board differs from " + g.opponent.name() + "'s");
+            outOfSync(g);
         }
     }
 

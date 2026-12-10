@@ -274,6 +274,11 @@ public final class Client {
         games.nudge(opponent);
     }
 
+    /** Whether the game with {@code opponent} is frozen because the boards differ (protocol §7.6). */
+    public boolean boardFrozen(String opponent) {
+        return games.boardFrozen(opponent);
+    }
+
     /** Resigns the game with {@code opponent} (protocol §8.3). */
     public void resign(String opponent) {
         games.resign(opponent);
