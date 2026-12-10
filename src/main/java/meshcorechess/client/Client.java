@@ -25,6 +25,8 @@ public final class Client {
     /** The protocol version this client speaks: 3 = messages with SNR (V3 frames). */
     static final int APP_PROTOCOL_VERSION = 3;
     static final String APP_NAME = "MeshCoreChess";
+    /** A contact that is a person (ADV_TYPE_CHAT, src/helpers/AdvertDataHelpers.h:8 at 0ec90837). */
+    static final int ADV_TYPE_CHAT = 1;
     /** Oldest firmware protocol version the client accepts: companion 1.10 (owner's choice, MES-4). */
     static final int MIN_FIRMWARE_VERSION = 8;
 
@@ -637,14 +639,16 @@ public final class Client {
             selfName = self.name();
             send(new Command.GetContacts());
         } else if (r instanceof Response.ContactInfo c) {
-            contacts.add(new Contact(c.name(), c.publicKey()));
+            if (c.type() == ADV_TYPE_CHAT) { // repeaters, room servers and sensors cannot play (MES-20)
+                contacts.add(new Contact(c.name(), c.publicKey()));
+            }
         } else if (r instanceof Response.EndOfContacts) {
             send(new Command.GetDeviceTime());
         } else if (r instanceof Response.CurrTime t) {
             radioOffsetMillis = t.epochSeconds() * 1000 - scheduler.nowMillis();
             state = State.CONNECTED;
             ready = true;
-            log("LINK", "ready; contacts on the radio: " + contacts.size() + "; radio clock " + (radioOffsetMillis >= 0 ? "+" : "")
+            log("LINK", "ready; contacts who can play: " + contacts.size() + "; radio clock " + (radioOffsetMillis >= 0 ? "+" : "")
                     + radioOffsetMillis / 1000 + " s from this computer's");
             // §7.5: the radio pushes nothing about messages queued while no app was connected: read them now
             fetching = true;
