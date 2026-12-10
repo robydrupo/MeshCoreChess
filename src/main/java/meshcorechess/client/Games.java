@@ -172,13 +172,17 @@ final class Games {
     /** When "game not found" was last sent, by contact key and game. */
     private final java.util.Map<String, Long> notFoundSent = new java.util.HashMap<>();
 
-    /** A text from a contact: a game message, or chat. */
-    void received(Contact from, String text) {
+    /** A text from a contact: a game message (true), or chat (false). */
+    boolean received(Contact from, String text) {
         Optional<GameMessage> decoded = GameCodec.decode(text);
         if (decoded.isEmpty()) {
-            return; // chat: the chat panel comes with MES-10
+            return false;
         }
-        GameMessage m = decoded.get();
+        receivedGameMessage(from, decoded.get());
+        return true;
+    }
+
+    private void receivedGameMessage(Contact from, GameMessage m) {
         if (m instanceof GameMessage.Invite i) {
             Game running = games.stream().filter(g -> same(g.opponent, from)).findFirst().orElse(null);
             if (running != null) {

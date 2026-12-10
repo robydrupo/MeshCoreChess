@@ -49,6 +49,11 @@ public final class Client {
     private long radioOffsetMillis;
     private long lastTimestamp;
     private boolean fetching;
+    /** Longest text the radio sends (BaseChatMesh.h:8, protocol §1). */
+    static final int MAX_TEXT_BYTES = 160;
+    /** Chat panels by contact key, in memory only. */
+    private final java.util.Map<String, List<ChatLine>> chats = new java.util.HashMap<>();
+
     /** ACK wait per attempt on top of the radio's est_timeout (protocol §10). */
     static final long ACK_MARGIN_MILLIS = 2_000;
     /** Wait before repeating an attempt the radio refused (protocol §7.1, §10). */
@@ -201,6 +206,29 @@ public final class Client {
     }
 
     /** How the game with this opponent ended, e.g. "Draw by stalemate", or null while it goes on. */
+    /** Sends a chat text to {@code contact}; false if it cannot be sent (protocol §1: at most 160 bytes). */
+    public boolean sendChat(String contact, String text) {
+        Contact to = contacts.stream().filter(c -> c.name().equals(contact)).findFirst().orElse(null);
+        int bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        // the radio takes at most 160 bytes and reads the text up to the first 0x00 (protocol §1)
+        if (to == null || bytes == 0 || bytes > MAX_TEXT_BYTES || text.indexOf('\0') >= 0) {
+            return false;
+        }
+        chatWith(to).add(new ChatLine(true, text));
+        sendText(to, text);
+        return true;
+    }
+
+    /** The chat panel with {@code contact}, oldest first. */
+    public List<ChatLine> chat(String contact) {
+        Contact c = contacts.stream().filter(x -> x.name().equals(contact)).findFirst().orElse(null);
+        return c == null ? List.of() : List.copyOf(chatWith(c));
+    }
+
+    private List<ChatLine> chatWith(Contact c) {
+        return chats.computeIfAbsent(java.util.HexFormat.of().formatHex(c.publicKey()), k -> new ArrayList<>());
+    }
+
     /** Whether the player can send their last message to {@code opponent} again (protocol §7.2). */
     public boolean canRetry(String opponent) {
         Delivery d = games.myLast(opponent);
@@ -309,7 +337,9 @@ public final class Client {
         } else if (r instanceof Response.ContactMessage m) {
             Contact from = contactByPrefix(m.fromPrefix());
             if (from != null) {
-                games.received(from, m.text());
+                if (!games.received(from, m.text())) {
+                    chatWith(from).add(new ChatLine(false, m.text())); // not a game message: chat (§3)
+                }
             }
             send(new Command.SyncNextMessage());
         } else if (r instanceof Response.NoMoreMessages) {
