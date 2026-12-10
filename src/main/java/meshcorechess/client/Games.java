@@ -54,6 +54,11 @@ final class Games {
         String notCounted;
         /** The chain after each ply, index 0 = before any move. */
         final List<ChainHash> chains = new ArrayList<>();
+        /** The game message I sent last (§7.1: one in flight per game), and the ones waiting for it. */
+        Delivery inFlight;
+        final java.util.ArrayDeque<Runnable> waiting = new java.util.ArrayDeque<>();
+        /** The ply at which I resigned, or null. */
+        Integer iResignedAt;
         /** The ply of my draw offer, or null. */
         Integer myOffer;
         /** The ply of the opponent's open draw offer, or null. */
@@ -147,6 +152,32 @@ final class Games {
         selfName = name;
     }
 
+    /** §7.1: at most one game message in flight per game; a later one waits until the earlier is delivered or seen. */
+    private void sendInGame(Game g, String text) {
+        sendInGame(g, text, false);
+    }
+
+    private void sendInGame(Game g, String text, boolean move) {
+        Runnable go = () -> {
+            Delivery sent = out.send(g.opponent, text);
+            g.inFlight = sent;
+            if (move) {
+                g.myLast = sent;
+            }
+            sent.whenDone(() -> {
+                Runnable next = g.waiting.poll();
+                if (next != null) {
+                    next.run();
+                }
+            });
+        };
+        if (g.waiting.isEmpty() && (g.inFlight == null || g.inFlight.isDone())) {
+            go.run();
+        } else {
+            g.waiting.add(go);
+        }
+    }
+
     /** §8.3: {@code D o} at the current ply. */
     void offerDraw(String opponentName) {
         Game g = game(opponentName);
@@ -154,7 +185,7 @@ final class Games {
             return;
         }
         g.myOffer = g.ply;
-        out.send(g.opponent, GameCodec.encode(
+        sendInGame(g, GameCodec.encode(
                 new GameMessage.Draw(g.game, g.ply, GameMessage.DrawAction.OFFER, g.chain.check(), false)));
     }
 
@@ -171,7 +202,7 @@ final class Games {
         }
         g.result = DRAW_BY_AGREEMENT;
         g.endPly = g.theirOffer;
-        out.send(g.opponent, GameCodec.encode(
+        sendInGame(g, GameCodec.encode(
                 new GameMessage.Draw(g.game, g.theirOffer, GameMessage.DrawAction.ACCEPT, g.chain.check(), false)));
         g.theirOffer = null;
     }
@@ -184,7 +215,7 @@ final class Games {
         if (!drawOffered(opponentName)) {
             return;
         }
-        out.send(g.opponent, GameCodec.encode(
+        sendInGame(g, GameCodec.encode(
                 new GameMessage.Draw(g.game, g.theirOffer, GameMessage.DrawAction.DECLINE, g.chain.check(), false)));
         g.theirOffer = null;
     }
@@ -212,7 +243,8 @@ final class Games {
         }
         g.result = g.opponent.name() + " wins by resignation";
         g.endPly = g.ply;
-        out.send(g.opponent, GameCodec.encode(new GameMessage.Resign(g.game, g.ply, g.chain.check(), false)));
+        g.iResignedAt = g.ply;
+        sendInGame(g, GameCodec.encode(new GameMessage.Resign(g.game, g.ply, g.chain.check(), false)));
     }
 
     void invite(Contact to, Colour colour) {
@@ -243,8 +275,8 @@ final class Games {
             return false;
         }
         g.apply(from, to, promotion);
-        g.myLast = out.send(g.opponent, GameCodec.encode(
-                new GameMessage.Move(g.game, g.ply, from, to, promotion, g.chain.check(), false)));
+        sendInGame(g, GameCodec.encode(
+                new GameMessage.Move(g.game, g.ply, from, to, promotion, g.chain.check(), false)), true);
         return true;
     }
 
@@ -381,7 +413,18 @@ final class Games {
         } else if (m instanceof GameMessage.Resign r) {
             Game g = games.stream().filter(x -> same(x.opponent, from) && x.game.equals(r.game())).findFirst()
                     .orElse(null);
-            if (g == null || g.result != null) {
+            if (g == null) {
+                return;
+            }
+            if (g.result != null) {
+                if (g.iResignedAt != null && theyResignedFirst(g, r.ply(), g.iResignedAt)) {
+                    if (r.ply() == g.ply - 1 && g.mine(g.ply)) {
+                        g.takeBack();
+                    }
+                    g.result = selfName + " wins by resignation";
+                    g.endPly = r.ply();
+                }
+                g.iResignedAt = null; // decided: duplicates change nothing
                 return;
             }
             if (r.ply() == g.ply - 1 && g.mine(g.ply)) {
@@ -416,6 +459,14 @@ final class Games {
         }
     }
 
+    /**
+     * §6.2, both resign: the lower ply resigned first; at the same ply, the player who was to move there (the one who
+     * plays the next ply) is recorded as resigning.
+     */
+    private static boolean theyResignedFirst(Game g, int theirs, int mine) {
+        return theirs < mine || theirs == mine && !g.mine(theirs + 1);
+    }
+
     /** {@code X GG u} at most once per contact and game per hour; never in answer to an X (§6 rules 1-2). */
     private void notFound(Contact to, String game) {
         String key = java.util.HexFormat.of().formatHex(to.publicKey()) + "/" + game;
@@ -433,7 +484,6 @@ final class Games {
         if (v.ply() == (g.ply + 1) % 4096 && !g.yourTurn() && g.rules.isLegal(v.from(), v.to(), v.promotion())
                 && g.chain.then(v.from(), v.to(), v.promotion()).check().equals(v.check())) {
             g.apply(v.from(), v.to(), v.promotion());
-            g.myOffer = null; // §6.2: a move answers my offer with an implicit decline
             if (g.myLast != null) {
                 g.myLast.seen(); // their move is built on mine (§5)
             }

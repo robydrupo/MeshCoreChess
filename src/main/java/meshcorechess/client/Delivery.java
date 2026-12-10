@@ -7,6 +7,32 @@ package meshcorechess.client;
 final class Delivery {
 
     private MoveState state = MoveState.SENDING;
+    private final java.util.List<Runnable> whenDone = new java.util.ArrayList<>();
+
+    /** Runs {@code r} once the message is delivered or seen (now, if it already is). */
+    void whenDone(Runnable r) {
+        if (done()) {
+            r.run();
+        } else {
+            whenDone.add(r);
+        }
+    }
+
+    boolean isDone() {
+        return done();
+    }
+
+    private boolean done() {
+        return state == MoveState.DELIVERED || state == MoveState.SEEN;
+    }
+
+    private void fire() {
+        if (done()) {
+            java.util.List<Runnable> rs = java.util.List.copyOf(whenDone);
+            whenDone.clear();
+            rs.forEach(Runnable::run);
+        }
+    }
 
     MoveState state() {
         return state;
@@ -17,6 +43,7 @@ final class Delivery {
         if (state != MoveState.SEEN) {
             state = MoveState.DELIVERED;
         }
+        fire();
     }
 
     /** All attempts ran out without an ACK (§7.1); the retry timer comes with MES-9. */
@@ -36,5 +63,6 @@ final class Delivery {
     /** The opponent's client processed it: their next message includes it (§5). */
     void seen() {
         state = MoveState.SEEN;
+        fire();
     }
 }
