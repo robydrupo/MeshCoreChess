@@ -40,3 +40,8 @@ window. Nothing goes near a real radio.
 - [ ] Resign: both see "<winner> wins by resignation"; the buttons switch off.
 - [ ] Checkmate (e.g. f3, e5, g4, Qh4): both see "Checkmate, Black wins".
 - [ ] Chat: a line typed in one window appears in the other.
+
+## Log (real app, `./gradlew run`)
+
+- [ ] Help > Show log opens the folder with `client.log`; its first line gives the version, system and Java.
+- [ ] After a few moves, the log tells each move sent, its ACK wait and its delivery; no node names, keys or chat.

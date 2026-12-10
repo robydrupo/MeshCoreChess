@@ -333,3 +333,14 @@ two game panels (headless); a smoke test builds the window without showing it; `
   saved. Games and log in the system's app folder; log capped at 1 MB with one older copy. `./gradlew radioTest`:
   without `-Psend=yes` nothing goes on air; with it, 3 messages in all; block size only with a second radio
   (`-Plistener`). `./gradlew packageApp`: one installer per system, built on that system, unsigned.
+
+### 18. Diagnostic log
+
+- A readable log, "date time TOPIC words": app start (version, system, Java), link, every frame by name and size,
+  each message sent (kind, game, ply, attempts, ACK wait, delivered or not), messages received, what the player did,
+  games ending or frozen. Help > Show log opens its folder.
+- Scenarios: `diagnostic-log.feature`. After every scenario: no names, no keys, no chat text in any log.
+
+  **Decisions (MES-19):** moves may be logged (owner); names in results become "the opponent" / "the player"; chat
+  only by its size. The first scenario starts a fresh game so e2-e4 is ply 1 (owner's fix). Protocol §11 and
+  `CLAUDE.md` say moves may be logged.

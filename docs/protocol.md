@@ -420,7 +420,8 @@ Each row should become a scenario in the test suite (GIVEN/WHEN/THEN, run on the
 
 Per game (agreed for this project): game ID, the opponent's **6-byte key prefix only** (no name, no full key, no
 path), colour, move list, chain hash, the pending message and its delivery state, timers. Nothing else about other
-nodes. Logs contain message types, sizes, timings and error codes only, never text, keys or names.
+nodes. Logs contain message types, sizes, timings, error codes and the moves (owner's decision, MES-19), never chat text,
+keys or names.
 
 ---
 

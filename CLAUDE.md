@@ -46,5 +46,6 @@ JUnit 5 + Cucumber-JVM.
 
 - All client work runs on the `Scheduler` (one task at a time, no locks). Time comes only from the scheduler.
 - `RadioLink` is the only seam to the radio.
-- Contacts' names and keys stay in memory. Saved games keep only the opponent's 6-byte key prefix. Logs carry codes,
-  sizes and timings only.
+- Contacts' names and keys stay in memory. Saved games keep only the opponent's 6-byte key prefix. Logs are readable
+  ("date time TOPIC words") and may show moves (owner's decision, MES-19), never node names, keys or chat text; this
+  project's exception to the shared rule on logs.
