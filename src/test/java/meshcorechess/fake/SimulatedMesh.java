@@ -73,6 +73,11 @@ public final class SimulatedMesh {
         removed.add(name);
     }
 
+    /** A node that left the mesh comes back. */
+    public void restore(String name) {
+        removed.remove(name);
+    }
+
     /** The next packet of this kind sent by {@code from} is heard {@code millis} later than usual. */
     public void delayNext(String from, String kind, long millis) {
         delays.put(from + " " + kind, millis);
