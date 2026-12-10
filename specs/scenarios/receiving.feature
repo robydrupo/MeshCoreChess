@@ -12,3 +12,8 @@ Feature: Receiving
     When Colle receives a move for a game Colle doesn't have
     Then Colle replies "game not found" once
     And further messages for that game get no reply for an hour
+
+  Scenario: Chat from the opponent during a game
+    When Rocca sends Colle the text "nice move"
+    Then Colle sees it in the chat panel
+    And the game is not affected

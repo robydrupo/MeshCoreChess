@@ -8,6 +8,7 @@ import java.util.List;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import meshcorechess.client.ChatLine;
 import meshcorechess.fake.AirPacket;
 import meshcorechess.game.GameCodec;
 import meshcorechess.game.GameMessage;
@@ -88,6 +89,49 @@ public class ReceiveSteps {
     }
 
     private static final String STALE_GAME = "Zz";
+
+    private String chatText;
+    private String chatSender;
+
+    /** During a game: Rocca (White) has played e2-e4 and it is Colle's turn. */
+    @When("{word} sends {word} the text {string}")
+    public void sendsText(String who, String to, String text) {
+        startGameIfNone();
+        world.airMark = world.mesh.airLog().size();
+        assertTrue(world.player(who).client().sendChat(to, text), "chat accepted");
+        world.letMessagesTravel();
+        chatText = text;
+        chatSender = who;
+        receiver = to;
+    }
+
+    @Then("{word} sees it in the chat panel")
+    public void seesItInTheChatPanel(String who) {
+        assertEquals(List.of(new ChatLine(false, chatText)), world.player(who).client().chat(chatSender));
+    }
+
+    @Then("the game is not affected")
+    public void gameNotAffected() {
+        for (String name : List.of(chatSender, receiver)) {
+            var c = world.player(name).client();
+            assertEquals("e2-e4", c.lastMove(opponent(name)), name + "'s board");
+            assertEquals(name.equals(receiver), c.games().get(0).yourTurn(), name + "'s turn");
+            assertEquals(List.of(), c.notices(), name + "'s notices");
+        }
+        assertEquals("Delivered", world.player("Rocca").client().myMoveState("Colle").label(),
+                "chat is not a move: Rocca's e2-e4 is not Seen");
+        assertEquals(List.of(chatSender + " DM", receiver + " ACK"),
+                onAir().stream().map(a -> a.from() + " " + a.kind()).toList(), "one message, one ACK");
+    }
+
+    private void startGameIfNone() {
+        world.players("Rocca", "Colle");
+        if (world.player("Rocca").client().games().isEmpty()) {
+            new PlaySteps(world).playingGame("Rocca", "Colle", "Kq", "Rocca");
+            assertTrue(new PlaySteps(world).play("Rocca", "e2-e4"));
+            world.letMessagesTravel();
+        }
+    }
 
     private void sendStaleMove(int ply) {
         String text = GameCodec.encode(new GameMessage.Move(STALE_GAME, ply, 12, 28, (char) 0, "AA", false));
