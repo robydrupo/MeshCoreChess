@@ -92,6 +92,8 @@ final class Games {
     private final List<String> notices = new ArrayList<>();
     /** The player's own radio key (SELF_INFO), for the crossed-invites rule. */
     private byte[] selfKey = new byte[0];
+    /** The player's own radio name (SELF_INFO), for results such as "Colle wins by resignation". */
+    private String selfName = "";
 
     Games(Out out, Random random, Scheduler scheduler) {
         this.out = out;
@@ -99,8 +101,19 @@ final class Games {
         this.scheduler = scheduler;
     }
 
-    void setSelfKey(byte[] key) {
+    void setSelf(byte[] key, String name) {
         selfKey = key.clone();
+        selfName = name;
+    }
+
+    /** §8.3: the resigner's game is over at once, the opponent's when R arrives. */
+    void resign(String opponentName) {
+        Game g = game(opponentName);
+        if (g == null || g.result != null) {
+            return;
+        }
+        g.result = g.opponent.name() + " wins by resignation";
+        out.send(g.opponent, GameCodec.encode(new GameMessage.Resign(g.game, g.ply, g.chain.check(), false)));
     }
 
     void invite(Contact to, Colour colour) {
@@ -238,6 +251,12 @@ final class Games {
                 return;
             }
             receivedMove(g, v);
+        } else if (m instanceof GameMessage.Resign r) {
+            Game g = games.stream().filter(x -> same(x.opponent, from) && x.game.equals(r.game())).findFirst()
+                    .orElse(null);
+            if (g != null && g.result == null && r.ply() == g.ply) {
+                g.result = selfName + " wins by resignation";
+            }
         } else if (m instanceof GameMessage.Close x) {
             for (Outgoing o : List.copyOf(outgoing)) {
                 if (same(o.to, from) && o.game.equals(x.game())) {

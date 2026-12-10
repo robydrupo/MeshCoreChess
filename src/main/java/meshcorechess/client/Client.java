@@ -229,6 +229,11 @@ public final class Client {
         return chats.computeIfAbsent(java.util.HexFormat.of().formatHex(c.publicKey()), k -> new ArrayList<>());
     }
 
+    /** Resigns the game with {@code opponent} (protocol §8.3). */
+    public void resign(String opponent) {
+        games.resign(opponent);
+    }
+
     /** Whether the player can send their last message to {@code opponent} again (protocol §7.2). */
     public boolean canRetry(String opponent) {
         Delivery d = games.myLast(opponent);
@@ -320,7 +325,7 @@ public final class Client {
             }
             send(new Command.AppStart(APP_NAME));
         } else if (r instanceof Response.SelfInfo self) {
-            games.setSelfKey(self.publicKey());
+            games.setSelf(self.publicKey(), self.name());
             send(new Command.GetContacts());
         } else if (r instanceof Response.ContactInfo c) {
             contacts.add(new Contact(c.name(), c.publicKey()));
