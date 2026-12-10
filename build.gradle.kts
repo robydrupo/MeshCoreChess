@@ -50,3 +50,12 @@ tasks.test {
         showStandardStreams = true
     }
 }
+
+// Two players on fake radios, in two windows: no real radio is used (MES-17).
+tasks.register<JavaExec>("demo") {
+    group = "application"
+    description = "Opens two client windows playing each other over fake radios (no real radio)."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass = "meshcorechess.demo.TwoPlayerDemo"
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
