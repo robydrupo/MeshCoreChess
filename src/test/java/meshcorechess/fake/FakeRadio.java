@@ -2,7 +2,6 @@ package meshcorechess.fake;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
 
 import meshcorechess.link.RadioLink;
 
@@ -13,7 +12,7 @@ import meshcorechess.link.RadioLink;
  */
 public final class FakeRadio {
 
-    /** Firmware protocol version reported in DEVICE_INFO (MyMesh.h:7). */
+    /** Firmware protocol version reported in DEVICE_INFO by default: the current firmware's (MyMesh.h:7). */
     public static final int FIRMWARE_VER_CODE = 14;
 
     private static final int CMD_APP_START = 1;
@@ -32,13 +31,39 @@ public final class FakeRadio {
     private final VirtualScheduler scheduler;
     private final List<FakeContact> contacts = new ArrayList<>();
     private final List<byte[]> framesFromApp = new ArrayList<>();
-    private Consumer<byte[]> toApp = frame -> { };
+    private RadioLink.Events app;
     private final long startMillis;
+    private int firmwareVersion = FIRMWARE_VER_CODE;
+    private int refusalsLeft;
+    private final List<Long> connectionAttemptTimes = new ArrayList<>();
 
     public FakeRadio(String name, VirtualScheduler scheduler, SimulatedMesh mesh) {
         this.name = name;
         this.scheduler = scheduler;
         this.startMillis = scheduler.nowMillis();
+    }
+
+    /** Makes the radio report another firmware protocol version in DEVICE_INFO. */
+    public void setFirmwareVersion(int versionCode) {
+        this.firmwareVersion = versionCode;
+    }
+
+    /**
+     * The radio is connected to another app for the next {@code times} connection attempts (a companion radio takes
+     * one client at a time), then accepts. {@link Integer#MAX_VALUE} = always busy.
+     */
+    public void busyFor(int times) {
+        this.refusalsLeft = times;
+    }
+
+    /** How many times an app has tried to open a connection to this radio. */
+    public int connectionAttempts() {
+        return connectionAttemptTimes.size();
+    }
+
+    /** When each connection attempt happened, in scheduler milliseconds. */
+    public List<Long> connectionAttemptTimes() {
+        return List.copyOf(connectionAttemptTimes);
     }
 
     public void addContact(String contactName) {
@@ -50,14 +75,23 @@ public final class FakeRadio {
     public RadioLink link() {
         return new RadioLink() {
             @Override
-            public void send(byte[] frame) {
-                byte[] copy = frame.clone();
-                scheduler.post(() -> handle(copy));
+            public void open(Events events) {
+                scheduler.post(() -> {
+                    connectionAttemptTimes.add(scheduler.nowMillis());
+                    if (refusalsLeft > 0) {
+                        refusalsLeft--;
+                        events.failed(Failure.BUSY);
+                        return;
+                    }
+                    app = events;
+                    events.opened();
+                });
             }
 
             @Override
-            public void onFrame(Consumer<byte[]> listener) {
-                toApp = listener;
+            public void send(byte[] frame) {
+                byte[] copy = frame.clone();
+                scheduler.post(() -> handle(copy));
             }
         };
     }
@@ -71,7 +105,7 @@ public final class FakeRadio {
         framesFromApp.add(f);
         int code = f[0] & 0xff;
         if (code == CMD_DEVICE_QUERY && f.length >= 2) {
-            reply(FakeFrames.deviceInfo(FIRMWARE_VER_CODE, 350, 40, 123456, "3 Dec 2026", "Fake Radio",
+            reply(FakeFrames.deviceInfo(firmwareVersion, 350, 40, 123456, "3 Dec 2026", "Fake Radio",
                     "v1.19.0", false, 0));
         } else if (code == CMD_APP_START && f.length >= 8) {
             reply(FakeFrames.selfInfo(new FakeFrames.SelfInfo(name, FakeKeys.forName(name), ADV_TYPE_CHAT, 10, 22,
@@ -95,6 +129,6 @@ public final class FakeRadio {
     }
 
     private void reply(byte[] frame) {
-        scheduler.post(() -> toApp.accept(frame));
+        scheduler.post(() -> app.frame(frame));
     }
 }
