@@ -49,6 +49,10 @@ public final class Client {
     private long radioOffsetMillis;
     private long lastTimestamp;
     private boolean fetching;
+    /** Deliveries of texts handed to the radio, waiting for their SENT reply (replies come in order). */
+    private final java.util.ArrayDeque<Delivery> awaitingSent = new java.util.ArrayDeque<>();
+    /** Deliveries by the ACK the radio expects for them (from SENT). */
+    private final java.util.Map<Long, Delivery> byAck = new java.util.HashMap<>();
 
     public Client(RadioLink link, Scheduler scheduler) {
         this(link, scheduler, new java.security.SecureRandom());
@@ -147,6 +151,24 @@ public final class Client {
         return games.notices();
     }
 
+    /**
+     * Plays a move in the game with this opponent: squares 0 (a1) to 63 (h8), {@code promotion} 'q', 'r', 'b', 'n'
+     * or 0. Returns false, and sends nothing, if it is not the player's turn or the move is illegal.
+     */
+    public boolean play(String opponent, int from, int to, char promotion) {
+        return games.play(opponent, from, to, promotion);
+    }
+
+    /** The last move played in the game with this opponent, as "e2-e4" ("e7-e8=q"), or null before the first. */
+    public String lastMove(String opponent) {
+        return games.lastMove(opponent);
+    }
+
+    /** What the player knows about their last move in the game with this opponent, or null if none yet. */
+    public MoveState myMoveState(String opponent) {
+        return games.myMoveState(opponent);
+    }
+
     /** The player's games. */
     public List<GameView> games() {
         return games.games();
@@ -156,10 +178,13 @@ public final class Client {
      * Sends a plain text message. Every transmission gets a fresh, strictly increasing timestamp in radio time, so the
      * mesh never drops it as already seen (protocol §2, §7.1).
      */
-    private void sendText(Contact to, String text) {
+    private Delivery sendText(Contact to, String text) {
         long now = (scheduler.nowMillis() + radioOffsetMillis) / 1000;
         lastTimestamp = Math.max(now, lastTimestamp + 1);
+        Delivery d = new Delivery();
+        awaitingSent.add(d);
         send(new Command.SendText(Arrays.copyOf(to.publicKey(), 6), 0, 0, lastTimestamp, text));
+        return d;
     }
 
     private Contact contactByPrefix(byte[] prefix) {
@@ -207,6 +232,16 @@ public final class Client {
             send(new Command.SyncNextMessage());
         } else if (r instanceof Response.NoMoreMessages) {
             fetching = false;
+        } else if (r instanceof Response.Sent sent) {
+            Delivery d = awaitingSent.poll();
+            if (d != null) {
+                byAck.put(sent.expectedAck(), d);
+            }
+        } else if (r instanceof Response.SendConfirmed c) {
+            Delivery d = byAck.remove(c.ack());
+            if (d != null) {
+                d.confirmed();
+            }
         }
     }
 }

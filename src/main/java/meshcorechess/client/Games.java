@@ -6,10 +6,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 
+import meshcorechess.game.ChainHash;
 import meshcorechess.game.Digits;
 import meshcorechess.game.GameCodec;
 import meshcorechess.game.GameMessage;
 import meshcorechess.game.GameMessage.Colour;
+import meshcorechess.rules.Rules;
 import meshcorechess.time.Scheduler;
 
 /** The player's invites and games, driven by game messages (docs/protocol.md §6, §8). Runs on the scheduler. */
@@ -21,9 +23,9 @@ final class Games {
     /** Invite expiry, protocol §10. */
     static final long INVITE_EXPIRY_MILLIS = 24 * 3_600_000L;
 
-    /** Sends a text to a contact. */
+    /** Sends a text to a contact; the returned delivery follows it. */
     interface Out {
-        void send(Contact to, String text);
+        Delivery send(Contact to, String text);
     }
 
     private record Outgoing(Contact to, String game, Colour colour) {
@@ -32,7 +34,37 @@ final class Games {
     private record Incoming(Contact from, String game, Colour inviter) {
     }
 
-    private record Game(Contact opponent, String game, Colour yours, int ply) {
+    /** A running game. {@code moves} holds "from,to,pro" per ply, ply 1 first. */
+    private static final class Game {
+        final Contact opponent;
+        final String game;
+        final Colour yours;
+        final Rules rules = Rules.start();
+        final List<String> moves = new ArrayList<>();
+        ChainHash chain;
+        int ply;
+        String lastMove;
+        Delivery myLast;
+
+        Game(Contact opponent, String game, Colour yours, Colour inviter) {
+            this.opponent = opponent;
+            this.game = game;
+            this.yours = yours;
+            this.chain = ChainHash.start(game, inviter);
+        }
+
+        boolean yourTurn() {
+            return rules.whiteToMove() == (yours == Colour.WHITE);
+        }
+
+        /** Applies a legal move: rules, checksum, ply, history. */
+        void apply(int from, int to, char promotion) {
+            rules.play(from, to, promotion);
+            chain = chain.then(from, to, promotion);
+            ply++;
+            moves.add(from + "," + to + "," + (int) promotion);
+            lastMove = square(from) + "-" + square(to) + (promotion == 0 ? "" : "=" + promotion);
+        }
     }
 
     private final Out out;
@@ -72,8 +104,34 @@ final class Games {
     void accept(String fromName) {
         Incoming i = incoming.stream().filter(x -> x.from.name().equals(fromName)).findFirst().orElseThrow();
         incoming.remove(i);
-        games.add(new Game(i.from, i.game, opposite(i.inviter), 0));
+        games.add(new Game(i.from, i.game, opposite(i.inviter), i.inviter));
         out.send(i.from, GameCodec.encode(new GameMessage.Accept(i.game, PROTOCOL_VERSION, false)));
+    }
+
+    /** Plays the player's move; false (nothing sent) if it is not their turn or the move is illegal. */
+    boolean play(String opponentName, int from, int to, char promotion) {
+        Game g = game(opponentName);
+        if (g == null || !g.rules.isLegal(from, to, promotion)) { // the rules also refuse the side not to move
+            return false;
+        }
+        g.apply(from, to, promotion);
+        g.myLast = out.send(g.opponent, GameCodec.encode(
+                new GameMessage.Move(g.game, g.ply, from, to, promotion, g.chain.check(), false)));
+        return true;
+    }
+
+    String lastMove(String opponentName) {
+        Game g = game(opponentName);
+        return g == null ? null : g.lastMove;
+    }
+
+    MoveState myMoveState(String opponentName) {
+        Game g = game(opponentName);
+        return g == null || g.myLast == null ? null : g.myLast.state();
+    }
+
+    private Game game(String opponentName) {
+        return games.stream().filter(g -> g.opponent.name().equals(opponentName)).findFirst().orElse(null);
     }
 
     void decline(String fromName) {
@@ -122,7 +180,13 @@ final class Games {
                 return;
             }
             outgoing.remove(o);
-            games.add(new Game(from, o.game, o.colour, 0));
+            games.add(new Game(from, o.game, o.colour, o.colour));
+        } else if (m instanceof GameMessage.Move v) {
+            Game g = games.stream().filter(x -> same(x.opponent, from) && x.game.equals(v.game())).findFirst()
+                    .orElse(null);
+            if (g != null) {
+                receivedMove(g, v);
+            }
         } else if (m instanceof GameMessage.Close x) {
             for (Outgoing o : List.copyOf(outgoing)) {
                 if (same(o.to, from) && o.game.equals(x.game())) {
@@ -148,6 +212,17 @@ final class Games {
         }
     }
 
+    /** §6 rule 3: the next ply, the opponent's turn, legal, and the same checksum after it. */
+    private void receivedMove(Game g, GameMessage.Move v) {
+        if (v.ply() == (g.ply + 1) % 4096 && !g.yourTurn() && g.rules.isLegal(v.from(), v.to(), v.promotion())
+                && g.chain.then(v.from(), v.to(), v.promotion()).check().equals(v.check())) {
+            g.apply(v.from(), v.to(), v.promotion());
+            if (g.myLast != null) {
+                g.myLast.seen(); // their move is built on mine (§5)
+            }
+        }
+    }
+
     void notice(String text) {
         notices.add(text);
     }
@@ -166,12 +241,16 @@ final class Games {
 
     List<GameView> games() {
         return games.stream()
-                .map(g -> new GameView(g.opponent.name(), g.yours, (g.ply % 2 == 0) == (g.yours == Colour.WHITE)))
+                .map(g -> new GameView(g.opponent.name(), g.yours, g.yourTurn()))
                 .toList();
     }
 
     static boolean same(Contact a, Contact b) {
         return Arrays.equals(a.publicKey(), b.publicKey());
+    }
+
+    private static String square(int i) {
+        return "" + "abcdefgh".charAt(i % 8) + (i / 8 + 1);
     }
 
     private static Colour opposite(Colour c) {
