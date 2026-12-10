@@ -289,6 +289,13 @@ Other tests
   check over the file bytes, using the fake contacts' names and keys).
 - Log lines contain no text, names or keys (same check over the log output).
 
+Decisions (owner): saved games are versioned text files a person can read, one per game, through a `GameStore`
+seam (tests: an in-memory store whose bytes outlive the client). The opponent is found again in the radio's
+contacts by the saved 6-byte prefix after the first connection. A message still "Sending" resumes from its saved
+attempt with a fresh timestamp; "Not delivered" stays so (Retry). A minimal `Log` seam (codes, sizes, timings);
+after every scenario the saved files and log lines are checked for names and keys. Crash tests run the client in a
+killable test process.
+
 ### 15. Opponent heard again
 
 Scenarios
