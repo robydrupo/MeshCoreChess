@@ -14,8 +14,10 @@ public final class CompanionCodec {
     public static final int MAX_FRAME_SIZE = 176;
 
     static final int CMD_APP_START = 1;
+    static final int CMD_SEND_TXT_MSG = 2;
     static final int CMD_GET_CONTACTS = 4;
     static final int CMD_GET_DEVICE_TIME = 5;
+    static final int CMD_SYNC_NEXT_MESSAGE = 10;
     static final int CMD_DEVICE_QUERY = 22;
 
     static final int RESP_CODE_OK = 0;
@@ -24,8 +26,22 @@ public final class CompanionCodec {
     static final int RESP_CODE_CONTACT = 3;
     static final int RESP_CODE_END_OF_CONTACTS = 4;
     static final int RESP_CODE_SELF_INFO = 5;
+    static final int RESP_CODE_SENT = 6;
     static final int RESP_CODE_CURR_TIME = 9;
+    static final int RESP_CODE_NO_MORE_MESSAGES = 10;
     static final int RESP_CODE_DEVICE_INFO = 13;
+    static final int RESP_CODE_CONTACT_MSG_RECV_V3 = 16;
+
+    static final int PUSH_CODE_ADVERT = 0x80;
+    static final int PUSH_CODE_PATH_UPDATED = 0x81;
+    static final int PUSH_CODE_SEND_CONFIRMED = 0x82;
+    static final int PUSH_CODE_MSG_WAITING = 0x83;
+
+    /** Longest message text (MAX_TEXT_LEN, src/helpers/BaseChatMesh.h:8). */
+    public static final int MAX_TEXT_LEN = 160;
+    /** TXT_TYPE_SIGNED_PLAIN: the text is preceded by a 4-byte sender prefix (MyMesh.cpp:428-466). */
+    private static final int TXT_TYPE_SIGNED_PLAIN = 2;
+    private static final int KEY_PREFIX_SIZE = 6;
 
     private static final int PUB_KEY_SIZE = 32;
     private static final int MAX_PATH_SIZE = 64;
@@ -39,6 +55,23 @@ public final class CompanionCodec {
             w.u8(CMD_APP_START);
             w.raw(new byte[7]); // reserved (MyMesh.cpp:1067)
             w.raw(a.appName().getBytes(StandardCharsets.UTF_8));
+        } else if (command instanceof Command.SendText t) {
+            // MyMesh.cpp:1117-1131: type, attempt, timestamp, 6-byte key prefix, text (not terminated)
+            byte[] text = t.text().getBytes(StandardCharsets.UTF_8);
+            if (text.length > MAX_TEXT_LEN || t.text().indexOf('\0') >= 0) {
+                throw new IllegalArgumentException("text must be at most " + MAX_TEXT_LEN + " bytes, without NUL");
+            }
+            if (t.toPrefix().length != KEY_PREFIX_SIZE) {
+                throw new IllegalArgumentException("key prefix must be " + KEY_PREFIX_SIZE + " bytes");
+            }
+            w.u8(CMD_SEND_TXT_MSG);
+            w.u8(t.textType());
+            w.u8(t.attempt());
+            w.u32(t.timestamp());
+            w.raw(t.toPrefix());
+            w.raw(text);
+        } else if (command instanceof Command.SyncNextMessage) {
+            w.u8(CMD_SYNC_NEXT_MESSAGE);
         } else if (command instanceof Command.GetContacts) {
             w.u8(CMD_GET_CONTACTS);
         } else if (command instanceof Command.GetDeviceTime) {
@@ -67,11 +100,36 @@ public final class CompanionCodec {
             case RESP_CODE_END_OF_CONTACTS -> new Response.EndOfContacts(r.u32());
             case RESP_CODE_SELF_INFO -> new Response.SelfInfo(r.u8(), r.u8(), r.u8(), r.bytes(PUB_KEY_SIZE),
                     r.i32(), r.i32(), r.u8(), r.u8(), r.u8(), r.u8(), r.u32(), r.u32(), r.u8(), r.u8(), r.rest());
+            case RESP_CODE_SENT -> new Response.Sent(r.u8() == 1, r.u32(), r.u32());
             case RESP_CODE_CURR_TIME -> new Response.CurrTime(r.u32());
+            case RESP_CODE_NO_MORE_MESSAGES -> new Response.NoMoreMessages();
+            case RESP_CODE_CONTACT_MSG_RECV_V3 -> contactMessage(r);
             case RESP_CODE_DEVICE_INFO -> new Response.DeviceInfo(r.u8(), r.u8() * 2, r.u8(), r.u32(),
                     r.string(12), r.string(40), r.string(20), r.optionalU8(), r.optionalU8());
+            case PUSH_CODE_ADVERT -> new Response.Advert(r.bytes(PUB_KEY_SIZE)); // MyMesh.cpp:363-366
+            case PUSH_CODE_PATH_UPDATED -> new Response.PathUpdated(r.bytes(PUB_KEY_SIZE)); // MyMesh.cpp:397
+            case PUSH_CODE_SEND_CONFIRMED -> new Response.SendConfirmed(r.u32(), r.u32()); // MyMesh.cpp:412-416
+            case PUSH_CODE_MSG_WAITING -> new Response.MessageWaiting(); // MyMesh.cpp:453-456
             default -> new Response.Unknown(code);
         };
+    }
+
+    /**
+     * RESP_CODE_CONTACT_MSG_RECV_V3 (queueMessage, MyMesh.cpp:428-466): SNR × 4, 2 reserved bytes, sender's 6-byte
+     * key prefix, path_len (0xff = arrived direct; no path bytes follow), text type, timestamp, then for signed text
+     * a 4-byte prefix, then the text.
+     */
+    private static Response.ContactMessage contactMessage(Reader r) {
+        int snr = (byte) r.u8();
+        r.bytes(2);
+        byte[] from = r.bytes(KEY_PREFIX_SIZE);
+        Route route = Route.of(r.u8(), new byte[0]);
+        int type = r.u8();
+        long timestamp = r.u32();
+        if (type == TXT_TYPE_SIGNED_PLAIN) {
+            r.bytes(4);
+        }
+        return new Response.ContactMessage(from, snr, route, type, timestamp, r.rest());
     }
 
     /** writeContactRespFrame (MyMesh.cpp:171-192): the path field is always 64 bytes, of which path_len are used. */
@@ -159,6 +217,12 @@ public final class CompanionCodec {
 
         void u8(int v) {
             b.write(v & 0xff);
+        }
+
+        void u32(long v) {
+            for (int k = 0; k < 4; k++) {
+                b.write((int) (v >>> (8 * k)) & 0xff);
+            }
         }
 
         void raw(byte[] bytes) {
