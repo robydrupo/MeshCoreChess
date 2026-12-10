@@ -9,6 +9,7 @@ import java.util.Locale;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import meshcorechess.client.Client;
 import meshcorechess.client.GameView;
 import meshcorechess.client.InviteView;
 import meshcorechess.game.GameMessage.Colour;
@@ -127,10 +128,15 @@ public final class StartSteps {
         world.letMessagesTravel();
     }
 
+    /** A notice on screen, or the state of the player's last move (MES-9, owner's OK). */
     @Then("{word} sees {string}")
     public void sees(String who, String text) {
-        List<String> notices = world.player(who).client().notices();
-        assertTrue(notices.contains(text), who + " sees " + notices);
+        Client c = world.player(who).client();
+        List<String> notices = c.notices();
+        String moveState = c.games().isEmpty() || c.myMoveState(c.games().get(0).opponent()) == null ? null
+                : c.myMoveState(c.games().get(0).opponent()).label();
+        assertTrue(notices.contains(text) || text.equals(moveState),
+                who + " sees " + notices + ", last move: " + moveState);
     }
 
     @When("{word} accepts")
