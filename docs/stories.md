@@ -314,6 +314,11 @@ fake pushes the advert for a known contact; the advert itself is not in the air 
 - The UI only talks to the same Player API the scenarios use, so the scenarios cover the logic; the UI itself is
   checked by hand with a short checklist (and a smoke test that the window opens headless-safe).
 
+Decisions (owner): until Bluetooth (story 17), `./gradlew demo` is what runs: two windows on fake radios with a
+control window (fast-forward, radio off/on, link drop, restart). The client runs on the Swing thread
+(`SwingScheduler`); the window reads the client's state 5 times a second. Tests: a whole game played by clicking
+two game panels (headless); a smoke test builds the window without showing it; `docs/manual-checklist.md`.
+
 ### 17. Real radio and packaging **[radio]**
 
 - BLE link with SimpleJavaBLE on macOS, Windows, Linux: connect, contacts, one message to a contact of ours.

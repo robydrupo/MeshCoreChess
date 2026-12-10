@@ -16,7 +16,9 @@ JUnit 5 + Cucumber-JVM.
 ## Build and test
 
 - `./gradlew test` runs everything: scenarios, codec tables, integration and unit tests.
-- `./gradlew run` starts the client (once there is one).
+- `./gradlew run` starts the client (it needs Bluetooth: story 17).
+- `./gradlew demo` opens two client windows playing each other over fake radios, with a control window; no real
+  radio is used. Before a release, go through `docs/manual-checklist.md` with it.
 - Real-radio tests are tagged `@radio` and excluded; only the owner runs them.
 
 ## Tests
