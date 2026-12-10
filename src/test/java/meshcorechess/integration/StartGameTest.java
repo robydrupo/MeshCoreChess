@@ -56,9 +56,11 @@ class StartGameTest {
         Client colle = client(colleRadio, 2);
         rocca.send("Colle", "~IKqwA");
         travel();
-        mesh.dropNext("Colle", "DM");
-        colle.accept("Rocca"); // the accept is lost on the way
-        travel();
+        for (int i = 0; i < 4; i++) {
+            mesh.dropNext("Colle", "DM");
+        }
+        colle.accept("Rocca"); // the accept is lost on the way, all 4 attempts (§7.1)
+        scheduler.advance(60_000);
         assertEquals(List.of(), rocca.received());
 
         rocca.send("Colle", "~iKqwA"); // the inviter's nudge: "please reply" (§7.4)

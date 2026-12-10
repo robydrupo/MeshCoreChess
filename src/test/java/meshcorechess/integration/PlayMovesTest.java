@@ -93,9 +93,11 @@ class PlayMovesTest {
         Client colle = client(colleRadio, 2);
         rocca.invite("Colle", Colour.BLACK); // Colle will play White
         travel();
-        mesh.dropNext("Colle", "DM");
-        colle.accept("Rocca"); // lost on the way
-        travel();
+        for (int i = 0; i < 4; i++) {
+            mesh.dropNext("Colle", "DM");
+        }
+        colle.accept("Rocca"); // lost on the way, all 4 attempts (§7.1)
+        scheduler.advance(60_000);
         assertEquals(List.of("Colle"), rocca.invitesSent(), "Rocca still waits");
 
         assertTrue(colle.play("Rocca", E2, E4, (char) 0));
