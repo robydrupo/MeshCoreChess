@@ -52,7 +52,13 @@ final class Games {
         Integer endPly;
         /** A move that lost a crossing (§6.2): shown, not counted. */
         String notCounted;
-        /** The chain after each ply, index 0 = before any move. */
+        /** The ply and board the history starts from: 0 and the start, or the last full board (§7.6). */
+        int base;
+        meshcorechess.game.Board baseBoard;
+        /** I asked for the opponent's board (§7.6); the full board I sent in answer, or null. */
+        boolean askedForBoard;
+        GameMessage.FullBoard sentBoard;
+        /** The chain after each ply from {@code base}, index 0 = at {@code base}. */
         final List<ChainHash> chains = new ArrayList<>();
         /** The game message I sent last (§7.1: one in flight per game), and the ones waiting for it. */
         Delivery inFlight;
@@ -93,8 +99,8 @@ final class Games {
             moves.remove(moves.size() - 1);
             chains.remove(chains.size() - 1);
             ply--;
-            chain = chains.get(ply);
-            rules = Rules.start();
+            chain = chains.get(ply - base);
+            rules = baseBoard == null ? Rules.start() : Rules.from(baseBoard);
             lastMove = null;
             for (String m : moves) {
                 String[] p = m.split(",");
@@ -112,6 +118,26 @@ final class Games {
 
         boolean yourTurn() {
             return rules.whiteToMove() == (yours == Colour.WHITE);
+        }
+
+        /** §3.5, §7.6: the game goes on from this board; the history before it is gone (repetitions too). */
+        void reset(int newPly, meshcorechess.game.Board board) {
+            base = newPly;
+            baseBoard = board;
+            ply = newPly;
+            rules = Rules.from(board);
+            chain = ChainHash.fullBoard(game, newPly, board);
+            chains.clear();
+            chains.add(chain);
+            moves.clear();
+            lastMove = null;
+            notCounted = null;
+            lastSent = null;
+            myOffer = null;
+            theirOffer = null;
+            frozen = false;
+            askedForBoard = false;
+            result = result(rules.ending(), rules.whiteToMove());
         }
 
         /** Applies a legal move: rules, checksum, ply, history. */
@@ -279,7 +305,8 @@ final class Games {
             if (!g.yourTurn() && g.result == null) {
                 notices.add("Seen, " + g.opponent.name() + " to move");
             }
-        } else if (k.ply() == g.ply - 1 && g.mine(g.ply) && k.check().equals(g.chains.get(k.ply()).check())
+        } else if (k.ply() == g.ply - 1 && g.mine(g.ply) && k.ply() >= g.base
+                && k.check().equals(g.chains.get(k.ply() - g.base).check())
                 && g.lastSent != null) {
             out.send(g.opponent, GameCodec.encode(g.lastSent));
         } else {
@@ -443,6 +470,15 @@ final class Games {
                 notFound(from, k.game());
             } else {
                 receivedStatus(g, k);
+            }
+        } else if (m instanceof GameMessage.BoardRequest || m instanceof GameMessage.FullBoard) {
+            Game g = gameWith(from, m.game());
+            if (g == null) {
+                notFound(from, m.game());
+            } else if (m instanceof GameMessage.FullBoard f) {
+                receivedFullBoard(g, f);
+            } else {
+                receivedBoardRequest(g, text);
             }
         } else {
             receivedGameMessage(from, m);
@@ -617,6 +653,66 @@ final class Games {
         }
     }
 
+    /** §7.6: the player asks for the opponent's board; it is sent like any game message (§7.1). */
+    void askForBoard(String opponentName) {
+        Game g = game(opponentName);
+        if (g == null || !g.frozen || g.result != null) {
+            return;
+        }
+        g.askedForBoard = true;
+        GameMessage q = new GameMessage.BoardRequest(g.game, g.ply, g.chain.check());
+        Runnable go = () -> track(g, out.send(g.opponent, GameCodec.encode(q)), false, true);
+        if (g.waiting.isEmpty() && (g.inFlight == null || g.inFlight.isDone())) {
+            go.run();
+        } else {
+            g.waiting.add(go);
+        }
+    }
+
+    /** §7.6: Q is answered with F automatically, at most once per 60 s; my own game goes on from that board. */
+    private void receivedBoardRequest(Game g, String text) {
+        long now = scheduler.nowMillis();
+        Long last = g.answered.get(text);
+        if (last != null && now - last < ANSWER_NUDGE_EVERY_MILLIS) {
+            return;
+        }
+        g.answered.put(text, now);
+        meshcorechess.game.Board board = g.rules.board();
+        int ply = g.ply;
+        boolean asked = g.askedForBoard;
+        g.reset(ply, board);
+        g.askedForBoard = asked; // both asked at once: their F still counts (tie rule below)
+        g.frozen = asked;
+        GameMessage.FullBoard f = new GameMessage.FullBoard(g.game, ply, board, g.chain.check());
+        g.sentBoard = asked ? f : null;
+        out.send(g.opponent, GameCodec.encode(f));
+    }
+
+    /**
+     * §7.6: F counts only after I asked. If we both asked, both keep the same board: the higher ply, at equal ply
+     * the one from the lower key prefix.
+     */
+    private void receivedFullBoard(Game g, GameMessage.FullBoard f) {
+        if (!g.askedForBoard || !ChainHash.fullBoard(g.game, f.ply(), f.board()).check().equals(f.check())) {
+            return;
+        }
+        GameMessage.FullBoard mine = g.sentBoard;
+        g.sentBoard = null;
+        if (mine != null && (mine.ply() > f.ply() || mine.ply() == f.ply() && Arrays.compareUnsigned(
+                selfKey, 0, 6, g.opponent.publicKey(), 0, 6) < 0)) {
+            g.frozen = false; // mine wins; I already went on from it
+            g.askedForBoard = false;
+        } else {
+            g.reset(f.ply(), f.board());
+        }
+        notices.add("Repetitions before this point are not counted");
+    }
+
+    meshcorechess.game.Board position(String opponentName) {
+        Game g = game(opponentName);
+        return g == null ? null : g.rules.board();
+    }
+
     boolean boardFrozen(String opponentName) {
         Game g = game(opponentName);
         return g != null && g.frozen;
@@ -643,8 +739,8 @@ final class Games {
     private static boolean isDuplicate(Game g, GameMessage.Move v) {
         int back = Math.floorMod(g.ply - v.ply(), 4096);
         int ply = g.ply - back;
-        return back < 2048 && ply >= 1
-                && g.moves.get(ply - 1).equals(v.from() + "," + v.to() + "," + (int) v.promotion());
+        return back < 2048 && ply > g.base
+                && g.moves.get(ply - 1 - g.base).equals(v.from() + "," + v.to() + "," + (int) v.promotion());
     }
 
     void notice(String text) {

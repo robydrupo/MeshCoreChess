@@ -279,6 +279,16 @@ public final class Client {
         return games.boardFrozen(opponent);
     }
 
+    /** Asks {@code opponent} for their board, after the boards differ (protocol §7.6). */
+    public void askForBoard(String opponent) {
+        games.askForBoard(opponent);
+    }
+
+    /** The position of the game with {@code opponent}, or null. */
+    public meshcorechess.game.Board position(String opponent) {
+        return games.position(opponent);
+    }
+
     /** Resigns the game with {@code opponent} (protocol §8.3). */
     public void resign(String opponent) {
         games.resign(opponent);
