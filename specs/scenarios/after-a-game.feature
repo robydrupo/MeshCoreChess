@@ -11,3 +11,7 @@ Feature: After a game
     Given a finished game
     When Rocca invites Colle again
     Then Colle gets the invite
+
+  Scenario: Only people can be invited
+    Given Rocca's radio also knows a repeater and a room server
+    Then Rocca's contact picker lists only Colle

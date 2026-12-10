@@ -157,6 +157,15 @@ public final class FakeRadio implements SimulatedMesh.Node {
                 START_EPOCH_SECONDS + contacts.size() + 1, null));
     }
 
+    /**
+     * A contact that is not a person: {@code type} 2 = repeater, 3 = room server, 4 = sensor
+     * (ADV_TYPE_*, src/helpers/AdvertDataHelpers.h:7-11 at 0ec90837). Route unknown.
+     */
+    public void addNode(String nodeName, int type) {
+        contacts.add(new FakeContact(nodeName, FakeKeys.forName(nodeName), type,
+                START_EPOCH_SECONDS + contacts.size() + 1, null));
+    }
+
     /** A contact that is a direct neighbour: its route is known and has no hops. */
     public void addNeighbour(String contactName) {
         contacts.add(new FakeContact(contactName, FakeKeys.forName(contactName), ADV_TYPE_CHAT,

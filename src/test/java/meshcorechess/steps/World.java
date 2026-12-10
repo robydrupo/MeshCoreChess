@@ -41,6 +41,9 @@ public final class World {
     /** Contacts left out of a radio: "Rocca>Colle" = Rocca's radio does not have Colle. */
     final java.util.Set<String> missingContacts = new java.util.HashSet<>();
 
+    /** Other nodes in a player's radio contacts, by player: node name to ADV_TYPE (MES-20). */
+    final Map<String, Map<String, Integer>> otherNodes = new LinkedHashMap<>();
+
     /** Players of a game scenario, by name. */
     final Map<String, Player> players = new LinkedHashMap<>();
 
@@ -59,6 +62,7 @@ public final class World {
                     r.addNeighbour(other);
                 }
             }
+            otherNodes.getOrDefault(name, Map.of()).forEach(r::addNode);
             if (scripts.containsKey(name)) {
                 scripted.put(name, new ScriptedPlayer(r, scheduler, List.of(names), scripts.get(name)));
             } else {

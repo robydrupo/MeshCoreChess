@@ -2,7 +2,9 @@ package meshcorechess.steps;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -42,6 +44,21 @@ public class AfterGameSteps {
         assertEquals(List.of(), c.notices().stream().filter(n -> n.contains("Busy")).toList(), "no Busy");
         var inviter = world.player(opponent(who)).client();
         assertEquals(List.of(), inviter.notices().stream().filter(n -> n.contains("Busy")).toList(), "inviter: no Busy");
+    }
+
+    /** Monte is a repeater (type 2), Piazza a room server (type 3), both in the radio's contacts. */
+    @io.cucumber.java.en.Given("{word}'s radio also knows a repeater and a room server")
+    public void alsoKnowsOtherNodes(String who) {
+        Map<String, Integer> nodes = new LinkedHashMap<>();
+        nodes.put("Monte", 2);
+        nodes.put("Piazza", 3);
+        world.otherNodes.put(who, nodes);
+    }
+
+    /** The picker shows the client's contacts. */
+    @Then("{word}'s contact picker lists only {word}")
+    public void pickerListsOnly(String who, String only) {
+        assertEquals(List.of(only), world.player(who).client().contacts().stream().map(c -> c.name()).toList());
     }
 
     private static String opponent(String who) {
