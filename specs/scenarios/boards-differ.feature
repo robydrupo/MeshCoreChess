@@ -19,3 +19,8 @@ Feature: Boards differ
   Scenario: Both ask at once
     When Rocca and Colle both ask for the other's board at the same time
     Then both end on the same board
+
+  Scenario: Resign instead
+    Given Colle sees "Your board differs from Rocca's"
+    When Colle resigns
+    Then both see "Rocca wins by resignation"
