@@ -61,6 +61,7 @@ public final class GamePanel extends JPanel {
     private final JButton nudge = new JButton("Nudge");
     private final JButton retry = new JButton("Retry");
     private final JButton askBoard = new JButton("Ask for their board");
+    private final JButton closeGame = new JButton("Close game");
     private final JTextArea chat = area(6);
     private final JTextField chatInput = new JTextField();
     private final JButton chatSend = new JButton("Send");
@@ -94,7 +95,7 @@ public final class GamePanel extends JPanel {
         invite.add(invitesPanel);
         side.add(titled("New game", invite));
         JPanel buttons = new JPanel(new GridLayout(0, 2, 4, 4));
-        for (JButton b : List.of(resign, offerDraw, acceptDraw, declineDraw, nudge, retry, askBoard)) {
+        for (JButton b : List.of(resign, offerDraw, acceptDraw, declineDraw, nudge, retry, askBoard, closeGame)) {
             buttons.add(b);
         }
         side.add(titled("Actions", buttons));
@@ -111,6 +112,7 @@ public final class GamePanel extends JPanel {
         inviteAsWhite.addActionListener(e -> invite(Colour.WHITE));
         inviteAsBlack.addActionListener(e -> invite(Colour.BLACK));
         resign.addActionListener(e -> act(o -> client.resign(o)));
+        closeGame.addActionListener(e -> act(o -> client.closeGame(o)));
         offerDraw.addActionListener(e -> act(o -> client.offerDraw(o)));
         acceptDraw.addActionListener(e -> act(o -> client.acceptDraw(o)));
         declineDraw.addActionListener(e -> act(o -> client.declineDraw(o)));
@@ -148,6 +150,7 @@ public final class GamePanel extends JPanel {
         boolean running = g != null && client.result(o) == null;
         boolean frozen = running && client.boardFrozen(o);
         resign.setEnabled(running);
+        closeGame.setEnabled(g != null && !running); // a finished game, kept to review until closed (MES-20)
         offerDraw.setEnabled(running && !frozen && !client.drawOfferOpen(o));
         acceptDraw.setEnabled(running && client.drawOffered(o));
         declineDraw.setEnabled(running && client.drawOffered(o));
@@ -222,6 +225,10 @@ public final class GamePanel extends JPanel {
 
     JButton resignButton() {
         return resign;
+    }
+
+    JButton closeGameButton() {
+        return closeGame;
     }
 
     JButton retryButton() {
