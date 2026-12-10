@@ -17,6 +17,7 @@ public final class RawApp implements RadioLink.Events {
 
     private final RadioLink link;
     private final List<String> frames = new ArrayList<>();
+    private java.util.function.Consumer<byte[]> listener = f -> { };
 
     public RawApp(FakeRadio radio) {
         this.link = radio.link();
@@ -47,6 +48,11 @@ public final class RawApp implements RadioLink.Events {
         return List.copyOf(frames);
     }
 
+    /** Called with every frame the radio sends, after it is recorded. */
+    public void onFrame(java.util.function.Consumer<byte[]> listener) {
+        this.listener = listener;
+    }
+
     public void clear() {
         frames.clear();
     }
@@ -63,5 +69,6 @@ public final class RawApp implements RadioLink.Events {
     @Override
     public void frame(byte[] frame) {
         frames.add(HexFormat.of().formatHex(frame));
+        listener.accept(frame);
     }
 }
