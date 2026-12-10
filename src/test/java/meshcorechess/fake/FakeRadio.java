@@ -97,6 +97,8 @@ public final class FakeRadio implements SimulatedMesh.Node {
     private boolean linkDown;
     /** Counts link drops: a frame queued for an app whose link has since dropped is lost. */
     private int linkGeneration;
+    /** The link dropped and no app has connected since: frames the app writes are lost. */
+    private boolean linkDropped;
 
     public FakeRadio(String name, VirtualScheduler scheduler, SimulatedMesh mesh) {
         this(name, FakeKeys.forName(name), scheduler, mesh);
@@ -203,12 +205,16 @@ public final class FakeRadio implements SimulatedMesh.Node {
                         return;
                     }
                     app = events;
+                    linkDropped = false;
                     events.opened();
                 });
             }
 
             @Override
             public void send(byte[] frame) {
+                if (linkDropped) {
+                    return; // a write on a dropped Bluetooth link does not reach the radio
+                }
                 byte[] copy = frame.clone();
                 scheduler.post(() -> handle(copy));
             }
@@ -450,6 +456,7 @@ public final class FakeRadio implements SimulatedMesh.Node {
             RadioLink.Events was = app;
             app = null;
             linkGeneration++;
+            linkDropped = true;
             if (was != null) {
                 was.closed();
             }
