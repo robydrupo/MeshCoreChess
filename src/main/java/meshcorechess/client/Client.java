@@ -254,6 +254,11 @@ public final class Client {
         games.acceptDraw(opponent);
     }
 
+    /** A move that lost a crossing (protocol §6.2): shown, not counted; null if none. */
+    public String notCounted(String opponent) {
+        return games.notCounted(opponent);
+    }
+
     /** Resigns the game with {@code opponent} (protocol §8.3). */
     public void resign(String opponent) {
         games.resign(opponent);

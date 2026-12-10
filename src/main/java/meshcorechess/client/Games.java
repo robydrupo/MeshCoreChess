@@ -40,7 +40,7 @@ final class Games {
         final Contact opponent;
         final String game;
         final Colour yours;
-        final Rules rules = Rules.start();
+        Rules rules = Rules.start();
         final List<String> moves = new ArrayList<>();
         ChainHash chain;
         int ply;
@@ -48,6 +48,12 @@ final class Games {
         Delivery myLast;
         /** How the game ended, or null while it goes on. */
         String result;
+        /** The ply at which a resignation or a draw by agreement ended the game, or null. */
+        Integer endPly;
+        /** A move that lost a crossing (§6.2): shown, not counted. */
+        String notCounted;
+        /** The chain after each ply, index 0 = before any move. */
+        final List<ChainHash> chains = new ArrayList<>();
         /** The ply of my draw offer, or null. */
         Integer myOffer;
         /** The ply of the opponent's open draw offer, or null. */
@@ -58,6 +64,35 @@ final class Games {
             this.game = game;
             this.yours = yours;
             this.chain = ChainHash.start(game, inviter);
+            chains.add(chain);
+        }
+
+        /** Whether the move at {@code ply} is mine (White plays the odd plies). */
+        boolean mine(int ply) {
+            return (ply % 2 == 1) == (yours == Colour.WHITE);
+        }
+
+        /** §6.2: takes back the last move, which lost a crossing; it stays visible as not counted. */
+        void takeBack() {
+            notCounted = lastMove;
+            moves.remove(moves.size() - 1);
+            chains.remove(chains.size() - 1);
+            ply--;
+            chain = chains.get(ply);
+            rules = Rules.start();
+            lastMove = null;
+            for (String m : moves) {
+                String[] p = m.split(",");
+                int from = Integer.parseInt(p[0]);
+                int to = Integer.parseInt(p[1]);
+                char pro = (char) Integer.parseInt(p[2]);
+                rules.play(from, to, pro);
+                lastMove = text(from, to, pro);
+            }
+        }
+
+        static String text(int from, int to, char promotion) {
+            return square(from) + "-" + square(to) + (promotion == 0 ? "" : "=" + promotion);
         }
 
         boolean yourTurn() {
@@ -70,7 +105,8 @@ final class Games {
             chain = chain.then(from, to, promotion);
             ply++;
             moves.add(from + "," + to + "," + (int) promotion);
-            lastMove = square(from) + "-" + square(to) + (promotion == 0 ? "" : "=" + promotion);
+            chains.add(chain);
+            lastMove = text(from, to, promotion);
             theirOffer = null; // an offer lapses at the next move (owner's choice, MES-11)
             result = result(rules.ending(), rules.whiteToMove());
         }
@@ -134,6 +170,7 @@ final class Games {
             return;
         }
         g.result = DRAW_BY_AGREEMENT;
+        g.endPly = g.theirOffer;
         out.send(g.opponent, GameCodec.encode(
                 new GameMessage.Draw(g.game, g.theirOffer, GameMessage.DrawAction.ACCEPT, g.chain.check(), false)));
         g.theirOffer = null;
@@ -164,6 +201,7 @@ final class Games {
             return;
         }
         g.result = g.opponent.name() + " wins by resignation";
+        g.endPly = g.ply;
         out.send(g.opponent, GameCodec.encode(new GameMessage.Resign(g.game, g.ply, g.chain.check(), false)));
     }
 
@@ -203,6 +241,11 @@ final class Games {
     String lastMove(String opponentName) {
         Game g = game(opponentName);
         return g == null ? null : g.lastMove;
+    }
+
+    String notCounted(String opponentName) {
+        Game g = game(opponentName);
+        return g == null ? null : g.notCounted;
     }
 
     String result(String opponentName) {
@@ -296,7 +339,10 @@ final class Games {
                 games.add(g);
             }
             if (g.result != null) {
-                if (!isDuplicate(g, v)) {
+                if (g.endPly != null && v.ply() == g.endPly + 1 && !g.mine(v.ply())) {
+                    // §6.2: their move crossed my resignation or draw acceptance: shown, not counted
+                    g.notCounted = Game.text(v.from(), v.to(), v.promotion());
+                } else if (!isDuplicate(g, v)) {
                     notFound(from, v.game()); // §6 rule 2; a retry of the final move is only a duplicate
                 }
                 return;
@@ -320,8 +366,15 @@ final class Games {
         } else if (m instanceof GameMessage.Resign r) {
             Game g = games.stream().filter(x -> same(x.opponent, from) && x.game.equals(r.game())).findFirst()
                     .orElse(null);
-            if (g != null && g.result == null && r.ply() == g.ply) {
+            if (g == null || g.result != null) {
+                return;
+            }
+            if (r.ply() == g.ply - 1 && g.mine(g.ply)) {
+                g.takeBack(); // §6.2: they resigned while my move was on its way: the resignation stands
+            }
+            if (r.ply() == g.ply) {
                 g.result = selfName + " wins by resignation";
+                g.endPly = r.ply();
             }
         } else if (m instanceof GameMessage.Close x) {
             for (Outgoing o : List.copyOf(outgoing)) {
