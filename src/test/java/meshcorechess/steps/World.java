@@ -7,7 +7,9 @@ import java.util.Random;
 import java.util.function.BiFunction;
 
 import meshcorechess.client.Client;
+import meshcorechess.fake.ClientProcess;
 import meshcorechess.fake.FakeRadio;
+import meshcorechess.fake.MemoryGameStore;
 import meshcorechess.fake.ScriptedPlayer;
 import meshcorechess.fake.SimulatedMesh;
 import meshcorechess.fake.VirtualScheduler;
@@ -62,11 +64,38 @@ public final class World {
             } else {
                 Random random = gameIds.containsKey(name) ? new FixedRandom(gameIds.get(name))
                         : new Random(name.hashCode());
-                players.put(name, new Player(name, r, new Client(r.link(), scheduler, random)));
+                stores.put(name, new MemoryGameStore());
+                players.put(name, new Player(name, r, startClient(name, r, random)));
             }
         }
         players.values().forEach(p -> p.client().connect());
         scheduler.runUntilIdle();
+    }
+
+    /** Each player's saved games (they outlive the client) and the client's process, by name (MES-15). */
+    final Map<String, MemoryGameStore> stores = new LinkedHashMap<>();
+    final Map<String, ClientProcess> processes = new LinkedHashMap<>();
+    /** Every log line of every client in the scenario. */
+    final List<String> logLines = new java.util.ArrayList<>();
+
+    private Client startClient(String name, FakeRadio radio, Random random) {
+        ClientProcess process = new ClientProcess(scheduler, radio.link());
+        processes.put(name, process);
+        return new Client(process.link(), process.scheduler(), random, stores.get(name), logLines::add);
+    }
+
+    /** The player's client stops at once (closed or crashed); nothing it had not handed over reaches the radio. */
+    void stopClient(String name) {
+        processes.get(name).kill();
+    }
+
+    /** A new client for the player, on the same radio and saved games; it connects. */
+    void startClientAgain(String name) {
+        Player old = players.get(name);
+        Client c = startClient(name, old.radio(), new Random(name.hashCode() + 1));
+        players.put(name, new Player(name, old.radio(), c));
+        c.connect();
+        letMessagesTravel();
     }
 
     Player player(String name) {
