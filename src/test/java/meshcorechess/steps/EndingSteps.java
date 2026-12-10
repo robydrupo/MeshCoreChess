@@ -1,5 +1,6 @@
 package meshcorechess.steps;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -66,6 +67,24 @@ public class EndingSteps {
         String offerer = opponent(answerer);
         assertFalse(world.player(answerer).client().drawOffered(offerer), answerer + " has no offer to answer");
         assertFalse(world.player(offerer).client().drawOfferOpen(answerer), offerer + "'s offer is closed");
+    }
+
+    /** Both act at the same moment, so the two messages are on air at the same time. */
+    @When("{word} resigns while {word}'s move is on its way")
+    public void resignsWhileMoveOnItsWay(String who, String mover) {
+        assertTrue(new PlaySteps(world).play(mover, "e7-e5"), mover + " moves");
+        world.player(who).client().resign(opponent(who));
+        world.letMessagesTravel();
+    }
+
+    @Then("{word}'s move is shown but not counted")
+    public void shownNotCounted(String mover) {
+        for (Player p : world.players.values()) {
+            Client c = p.client();
+            String other = opponent(p.name());
+            assertEquals("e7-e5", c.notCounted(other), p.name() + " shows " + mover + "'s move as not counted");
+            assertEquals("e2-e4", c.lastMove(other), p.name() + "'s board ends at Rocca's e2-e4");
+        }
     }
 
     /** A game where Rocca (White) has played e2-e4 and Colle e7-e5: Rocca is to move. */

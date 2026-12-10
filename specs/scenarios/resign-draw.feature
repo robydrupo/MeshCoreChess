@@ -16,3 +16,9 @@ Feature: Resign, draw, abandon
     When Rocca offers a draw
     And Colle declines, or plays a move instead
     Then the game goes on and the offer is gone
+
+  Scenario: A resignation crosses a move
+    Given it is Colle's turn
+    When Rocca resigns while Colle's move is on its way
+    Then both see "Colle wins by resignation"
+    And Colle's move is shown but not counted
