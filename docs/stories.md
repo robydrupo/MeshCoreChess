@@ -180,8 +180,9 @@ Integration
 - Air log: attempts 0, 1, 2 direct, `RESET_PATH`, attempt 3 flood; then stop. Never attempt > 3.
 - Every attempt has a different timestamp (no packet dropped as already seen).
 - ACK of attempt 0 arrives after attempt 1 was sent → still "Delivered", no attempt 2.
-- `ERR_CODE_TABLE_FULL` → same attempt repeated after 5 s, at most 3 times.
-- A draw offer made while a move is still sending waits for it (one in flight).
+- `ERR_CODE_TABLE_FULL` → same attempt repeated after 5 s, at most 3 times; a 4th refusal → "Not delivered"
+  (owner's choice).
+- (A draw offer made while a move is still sending waits for it: moved to story 10, where draw offers arrive.)
 
 Other tests: retry timer schedule with `est_timeout` + 2 s (unit, virtual clock).
 
@@ -208,6 +209,8 @@ Scenarios
 - Rocca abandons → Colle is told; a later move from Colle gets "game not found".
 
 Integration: crossings built with scripted delays so both messages are on air at the same time.
+- From story 8: a draw offer made while a move is still sending waits for it (one message in flight per game).
+- From story 7: the scripted 300-ply game gains draw offers; every DM is still 22 bytes.
 
 ### 11. Nudge
 
