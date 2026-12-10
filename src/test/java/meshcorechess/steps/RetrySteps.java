@@ -35,6 +35,24 @@ public class RetrySteps {
         String move = p.client().games().get(0).yourColour() == meshcorechess.game.GameMessage.Colour.WHITE
                 && p.client().lastMove(opponent(who)) == null ? "e2-e4" : "g1-f3";
         assertTrue(new PlaySteps(world).play(who, move), who + " may play " + move);
+        world.letMessagesTravel();
+    }
+
+    @Given("the next message from {word} will be lost")
+    public void nextMessageLost(String who) {
+        new PlaySteps(world).playingGame("Rocca", "Colle", "Kq", "Rocca");
+        world.mesh.dropNext(who, "DM");
+    }
+
+    @Then("{word} sees the move once")
+    public void seesTheMoveOnce(String who) {
+        Player p = world.player(who);
+        String other = opponent(who);
+        assertEquals("e2-e4", p.client().lastMove(other));
+        assertTrue(p.client().games().get(0).yourTurn(), "applied once: it is " + who + "'s turn");
+        assertEquals(List.of(), p.client().notices(), "no alarm");
+        assertEquals(1, world.mesh.airLog().subList(world.airMark, world.mesh.airLog().size()).stream()
+                .filter(a -> a.from().equals(who) && a.kind().equals("ACK")).count(), "one ACK: one copy arrived");
     }
 
     @Then("after {int} tries {word} sees {string} and a Retry button")

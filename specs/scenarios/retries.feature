@@ -7,3 +7,9 @@ Feature: Reliable sending
     When Rocca plays a move
     Then after 4 tries Rocca sees "Not delivered" and a Retry button
     And nothing more is sent until Rocca presses Retry
+
+  Scenario: The first try is lost
+    Given the next message from Rocca will be lost
+    When Rocca plays a move
+    Then Rocca sees "Delivered"
+    And Colle sees the move once
