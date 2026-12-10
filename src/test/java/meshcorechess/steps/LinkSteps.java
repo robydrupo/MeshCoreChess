@@ -30,6 +30,15 @@ public class LinkSteps {
         world.letMessagesTravel();
     }
 
+    /** Rocca has just played e2-e4: the radio has the command but has not answered yet. */
+    @Given("{word}'s move is {string}")
+    public void moveIs(String who, String state) {
+        PlaySteps play = new PlaySteps(world);
+        play.playingGame("Rocca", "Colle", "Kq", who);
+        assertTrue(play.play(who, "e2-e4"));
+        assertEquals(state, world.player(who).client().myMoveState(opponent(who)).label());
+    }
+
     /** The link drops; the client finds it again by itself (the first attempt is 1 s later, §7.5). */
     @When("{word}'s radio link drops and comes back")
     public void dropsAndComesBack(String who) {
@@ -51,6 +60,14 @@ public class LinkSteps {
         assertTrue(new PlaySteps(world).play(who, "g1-f3"), who + " can move");
         world.letMessagesTravel();
         assertEquals("g1-f3", world.player(other).client().lastMove(who), "and the move arrives");
+    }
+
+    /** The move's text went on air twice from Rocca's radio: before the drop and after it. */
+    @Then("the move is sent once more")
+    public void sentOnceMore() {
+        long dms = world.mesh.airLog().stream().filter(p -> p.from().equals("Rocca") && p.kind().equals("DM"))
+                .count();
+        assertEquals(3, dms, "the invite, the move, and the move again");
     }
 
     static String opponent(String who) {

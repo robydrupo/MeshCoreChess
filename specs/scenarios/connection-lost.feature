@@ -7,3 +7,10 @@ Feature: Radio connection lost and found
     Given Rocca and Colle are playing
     When Rocca's radio link drops and comes back
     Then Rocca's game is unchanged
+
+  Scenario: Link drops while a move waits for its ACK
+    Given Rocca's move is "Sending"
+    When Rocca's radio link drops and comes back
+    Then the move is sent once more
+    And Rocca sees "Delivered"
+    And Colle sees the move once
