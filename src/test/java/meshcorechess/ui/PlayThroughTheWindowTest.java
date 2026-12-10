@@ -53,6 +53,37 @@ class PlayThroughTheWindowTest {
         assertFalse(rocca.resignButton().isEnabled(), "the game is over");
     }
 
+    /** MES-20: after the game, Close game clears the board; then a rematch starts from the invite buttons. */
+    @Test
+    void aFinishedGameIsClosedAndARematchStarts() {
+        rocca = panel("Rocca", "Colle", 1);
+        colle = panel("Colle", "Rocca", 2);
+        travel();
+        rocca.contactPicker().setSelectedItem("Colle");
+        rocca.inviteAsWhiteButton().doClick();
+        travel();
+        colle.acceptButton("Rocca").doClick();
+        travel();
+        assertFalse(rocca.closeGameButton().isEnabled(), "not while the game runs");
+        click(rocca, "f2", "f3");
+        click(colle, "e7", "e5");
+        click(rocca, "g2", "g4");
+        click(colle, "d8", "h4");
+
+        assertTrue(rocca.closeGameButton().isEnabled(), "the game is over");
+        rocca.closeGameButton().doClick();
+        travel();
+        assertFalse(rocca.gameText().contains("Checkmate"), rocca.gameText());
+        assertTrue(colle.gameText().contains("Checkmate"), "Colle keeps theirs");
+
+        rocca.inviteAsWhiteButton().doClick();
+        travel();
+        colle.acceptButton("Rocca").doClick();
+        travel();
+        assertTrue(rocca.gameText().contains("Your move"), rocca.gameText());
+        assertTrue(colle.gameText().contains("Rocca to move"), colle.gameText());
+    }
+
     private void click(GamePanel p, String from, String to) {
         p.clickSquare(square(from));
         p.clickSquare(square(to));
