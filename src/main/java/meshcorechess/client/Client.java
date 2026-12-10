@@ -46,6 +46,9 @@ public final class Client {
     private State state = State.CONNECTING;
     private final Backoff backoff = new Backoff();
     private final Games games;
+    private final Log log;
+    /** The saved games were read (once, after the first connection's contacts). */
+    private boolean loaded;
     /** Radio clock minus scheduler clock, from CURR_TIME. */
     private long radioOffsetMillis;
     private long lastTimestamp;
@@ -102,9 +105,26 @@ public final class Client {
 
     /** {@code random} gives the game IDs (protocol §3.2): tests pass a seeded one. */
     public Client(RadioLink link, Scheduler scheduler, java.util.Random random) {
+        this(link, scheduler, random, meshcorechess.store.GameStore.none(), Log.none());
+    }
+
+    /** With a store for saved games (protocol §7.3, §11) and a log (codes, sizes and timings only). */
+    public Client(RadioLink link, Scheduler scheduler, java.util.Random random, meshcorechess.store.GameStore store,
+            Log log) {
         this.link = link;
         this.scheduler = scheduler;
-        this.games = new Games(this::sendText, random, scheduler);
+        this.log = log;
+        this.games = new Games(new Games.Out() {
+            @Override
+            public Delivery send(Contact to, String text) {
+                return sendText(to, text);
+            }
+
+            @Override
+            public Delivery restore(Contact to, String text, int attempt, MoveState state) {
+                return restoreText(to, text, attempt, state);
+            }
+        }, random, scheduler, store);
     }
 
     /** Starts talking to the radio: identifies the client and reads the radio's contacts. */
@@ -137,6 +157,7 @@ public final class Client {
     }
 
     private void openFailed() {
+        log.line(scheduler.nowMillis() + " link failed");
         if (state != State.RECONNECTING) {
             state = State.BUSY;
         }
@@ -148,6 +169,7 @@ public final class Client {
      * again (same attempt, fresh timestamp) once connected; anything else sent meanwhile waits for the link too.
      */
     private void closed() {
+        log.line(scheduler.nowMillis() + " link closed");
         ready = false;
         fetching = false;
         state = State.RECONNECTING;
@@ -169,6 +191,7 @@ public final class Client {
     }
 
     private void opened() {
+        log.line(scheduler.nowMillis() + " link opened");
         backoff.reset();
         contacts.clear();
         send(new Command.DeviceQuery(APP_PROTOCOL_VERSION));
@@ -198,6 +221,7 @@ public final class Client {
             return;
         }
         games.invite(to, colour);
+        games.saveChanged();
     }
 
     /** The contacts the player has invited, still waiting for an answer. */
@@ -213,11 +237,13 @@ public final class Client {
     /** Accepts the invite from this contact. */
     public void accept(String from) {
         games.accept(from);
+        games.saveChanged();
     }
 
     /** Declines the invite from this contact. */
     public void decline(String from) {
         games.decline(from);
+        games.saveChanged();
     }
 
     /** What the player has been told about invites and games, oldest first. */
@@ -230,7 +256,14 @@ public final class Client {
      * or 0. Returns false, and sends nothing, if it is not the player's turn or the move is illegal.
      */
     public boolean play(String opponent, int from, int to, char promotion) {
-        return games.play(opponent, from, to, promotion);
+        boolean played = games.play(opponent, from, to, promotion);
+        games.saveChanged();
+        return played;
+    }
+
+    /** The moves of the game with this opponent, read-only, as "e2-e4" (finished games stay to be reviewed). */
+    public List<String> review(String opponent) {
+        return games.review(opponent);
     }
 
     /** The last move played in the game with this opponent, as "e2-e4" ("e7-e8=q"), or null before the first. */
@@ -270,6 +303,7 @@ public final class Client {
     /** Offers {@code opponent} a draw (protocol §8.3). */
     public void offerDraw(String opponent) {
         games.offerDraw(opponent);
+        games.saveChanged();
     }
 
     /** Whether {@code opponent} has offered a draw that is still open. */
@@ -280,6 +314,7 @@ public final class Client {
     /** Declines the open draw offer from {@code opponent}. */
     public void declineDraw(String opponent) {
         games.declineDraw(opponent);
+        games.saveChanged();
     }
 
     /** Whether my draw offer to {@code opponent} is still open. */
@@ -290,6 +325,7 @@ public final class Client {
     /** Accepts the open draw offer from {@code opponent}. */
     public void acceptDraw(String opponent) {
         games.acceptDraw(opponent);
+        games.saveChanged();
     }
 
     /** A move that lost a crossing (protocol §6.2): shown, not counted; null if none. */
@@ -300,6 +336,7 @@ public final class Client {
     /** Leaves the game with {@code opponent} for good: R on air, and the game is removed here (protocol §8.3). */
     public void abandon(String opponent) {
         games.abandon(opponent);
+        games.saveChanged();
     }
 
     /** Whether the player may nudge {@code opponent} now (protocol §7.4, §10). */
@@ -310,6 +347,7 @@ public final class Client {
     /** Sends the last game message to {@code opponent} again, asking for an answer (protocol §7.4). */
     public void nudge(String opponent) {
         games.nudge(opponent);
+        games.saveChanged();
     }
 
     /** Whether the game with {@code opponent} is frozen because the boards differ (protocol §7.6). */
@@ -320,6 +358,7 @@ public final class Client {
     /** Asks {@code opponent} for their board, after the boards differ (protocol §7.6). */
     public void askForBoard(String opponent) {
         games.askForBoard(opponent);
+        games.saveChanged();
     }
 
     /** The position of the game with {@code opponent}, or null. */
@@ -330,6 +369,7 @@ public final class Client {
     /** Resigns the game with {@code opponent} (protocol §8.3). */
     public void resign(String opponent) {
         games.resign(opponent);
+        games.saveChanged();
     }
 
     /** Whether the player can send their last message to {@code opponent} again (protocol §7.2). */
@@ -349,6 +389,7 @@ public final class Client {
         s.attempt = 0;
         s.errors = 0;
         attempt(s);
+        games.saveChanged();
     }
 
     public String result(String opponent) {
@@ -380,6 +421,7 @@ public final class Client {
             });
             return;
         }
+        s.delivery.attempt = s.attempt;
         long now = (scheduler.nowMillis() + radioOffsetMillis) / 1000;
         lastTimestamp = Math.max(now, lastTimestamp + 1);
         awaitingReply.add(s);
@@ -388,6 +430,11 @@ public final class Client {
 
     /** No ACK in time: the next attempt; the last one floods after forgetting the path (protocol §7.1). */
     private void timedOut(Sending s) {
+        timedOutAttempt(s);
+        games.saveChanged();
+    }
+
+    private void timedOutAttempt(Sending s) {
         if (s.done) {
             return;
         }
@@ -422,10 +469,34 @@ public final class Client {
     }
 
     private void send(Command command) {
-        link.send(CompanionCodec.encode(command));
+        byte[] frame = CompanionCodec.encode(command);
+        log.line(scheduler.nowMillis() + " to radio code " + (frame[0] & 0xff) + " size " + frame.length);
+        link.send(frame);
+    }
+
+    /** §7.3: a message saved before a restart; one still being sent goes again from its attempt. */
+    private Delivery restoreText(Contact to, String text, int attempt, MoveState state) {
+        Sending s = new Sending(to, text);
+        sendings.put(s.delivery, s);
+        s.attempt = attempt;
+        s.delivery.attempt = attempt;
+        s.delivery.restore(state);
+        if (state == MoveState.SENDING) {
+            attempt(s);
+        } else {
+            s.done = true;
+        }
+        return s.delivery;
     }
 
     private void handle(byte[] frame) {
+        log.line(scheduler.nowMillis() + " from radio code " + (frame.length == 0 ? -1 : frame[0] & 0xff) + " size "
+                + frame.length);
+        handleFrame(frame);
+        games.saveChanged();
+    }
+
+    private void handleFrame(byte[] frame) {
         Response r;
         try {
             r = CompanionCodec.decode(frame);
@@ -455,6 +526,10 @@ public final class Client {
             List<Runnable> pending = new ArrayList<>(whileDown);
             whileDown.clear();
             pending.forEach(Runnable::run);
+            if (!loaded) {
+                loaded = true;
+                games.load(contacts); // §7.3: a message still being sent goes again now
+            }
         } else if (r instanceof Response.MessageWaiting) {
             if (!fetching) {
                 fetching = true;

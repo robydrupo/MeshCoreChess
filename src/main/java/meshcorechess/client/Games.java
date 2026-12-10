@@ -27,6 +27,16 @@ final class Games {
     /** Sends a text to a contact; the returned delivery follows it. */
     interface Out {
         Delivery send(Contact to, String text);
+
+        /**
+         * A message saved before a restart (§7.3): if it was still being sent, it goes again from {@code attempt}
+         * with a fresh timestamp; otherwise it is only followed again, in {@code state}.
+         */
+        Delivery restore(Contact to, String text, int attempt, MoveState state);
+    }
+
+    /** A game message waiting for the one in flight (§7.1); a request (Q) does not count as the last message sent. */
+    record Pending(GameMessage message, boolean move, boolean request) {
     }
 
     private record Outgoing(Contact to, String game, Colour colour) {
@@ -35,11 +45,12 @@ final class Games {
     private record Incoming(Contact from, String game, Colour inviter) {
     }
 
-    /** A running game. {@code moves} holds "from,to,pro" per ply, ply 1 first. */
-    private static final class Game {
+    /** A running game. {@code moves} holds "from,to,pro" per ply from {@code base}. */
+    static final class Game {
         final Contact opponent;
         final String game;
         final Colour yours;
+        final Colour inviter;
         Rules rules = Rules.start();
         final List<String> moves = new ArrayList<>();
         ChainHash chain;
@@ -62,7 +73,13 @@ final class Games {
         final List<ChainHash> chains = new ArrayList<>();
         /** The game message I sent last (§7.1: one in flight per game), and the ones waiting for it. */
         Delivery inFlight;
-        final java.util.ArrayDeque<Runnable> waiting = new java.util.ArrayDeque<>();
+        final java.util.ArrayDeque<Pending> waiting = new java.util.ArrayDeque<>();
+        /** The text in flight (also before the radio has it: write-ahead, §7.3), and what it is. */
+        String inFlightText;
+        boolean inFlightMove;
+        boolean inFlightStartsSilence;
+        /** The text last written to the store. */
+        String savedText;
         /** The boards differ (§7.6): no moves, draw offers or nudges until a full board arrives. */
         boolean frozen;
         /** The game message I sent last (upper case), for a nudge or an answer to one. */
@@ -84,6 +101,7 @@ final class Games {
             this.opponent = opponent;
             this.game = game;
             this.yours = yours;
+            this.inviter = inviter;
             this.chain = ChainHash.start(game, inviter);
             chains.add(chain);
         }
@@ -177,10 +195,64 @@ final class Games {
     /** The player's own radio name (SELF_INFO), for results such as "Colle wins by resignation". */
     private String selfName = "";
 
+    private final meshcorechess.store.GameStore store;
+
     Games(Out out, Random random, Scheduler scheduler) {
+        this(out, random, scheduler, meshcorechess.store.GameStore.none());
+    }
+
+    Games(Out out, Random random, Scheduler scheduler, meshcorechess.store.GameStore store) {
         this.out = out;
         this.random = random;
         this.scheduler = scheduler;
+        this.store = store;
+    }
+
+    /** Writes every game whose saved text changed (§7.3, §11). */
+    void saveChanged() {
+        for (Game g : games) {
+            save(g);
+        }
+    }
+
+    private void save(Game g) {
+        String text = SavedGame.write(g);
+        if (!text.equals(g.savedText)) {
+            store.save(SavedGame.name(g), text);
+            g.savedText = text;
+        }
+    }
+
+    /**
+     * Brings back the saved games once the radio's contacts are known: each opponent is found by the saved 6-byte
+     * key prefix. A message that was still being sent goes again (§7.3).
+     */
+    void load(List<Contact> contacts) {
+        for (String text : store.loadAll().values()) {
+            SavedGame.Loaded l = SavedGame.read(text, contacts, selfName);
+            if (l == null || games.stream().anyMatch(x -> same(x.opponent, l.game().opponent)
+                    && x.game.equals(l.game().game))) {
+                continue;
+            }
+            Game g = l.game();
+            g.savedText = text;
+            games.add(g);
+            g.waiting.addAll(l.waiting());
+            if (l.myLastState() != null && !l.inFlightMove()) {
+                g.myLast = new Delivery();
+                g.myLast.restore(l.myLastState());
+            }
+            if (l.inFlightText() != null) {
+                g.inFlightText = l.inFlightText();
+                g.inFlightMove = l.inFlightMove();
+                g.inFlightStartsSilence = l.inFlightStartsSilence();
+                long deliveredAt = g.deliveredAt;
+                track(g, out.restore(g.opponent, l.inFlightText(), l.inFlightAttempt(), l.inFlightState()),
+                        l.inFlightMove(), l.inFlightStartsSilence());
+                g.deliveredAt = deliveredAt;
+            }
+        }
+        saveChanged();
     }
 
     void setSelf(byte[] key, String name) {
@@ -194,15 +266,35 @@ final class Games {
     }
 
     private void sendInGame(Game g, GameMessage m, boolean move) {
-        Runnable go = () -> {
-            g.lastSent = m;
-            track(g, out.send(g.opponent, GameCodec.encode(m)), move, true);
-        };
+        queue(g, new Pending(m, move, false));
+    }
+
+    private void queue(Game g, Pending p) {
         if (g.waiting.isEmpty() && (g.inFlight == null || g.inFlight.isDone())) {
-            go.run();
+            go(g, p);
         } else {
-            g.waiting.add(go);
+            g.waiting.add(p);
         }
+    }
+
+    private void go(Game g, Pending p) {
+        if (!p.request()) {
+            g.lastSent = p.message();
+        }
+        sendTracked(g, GameCodec.encode(p.message()), p.move(), true);
+    }
+
+    /** §7.3 write-ahead: the game is saved with the message pending before the radio gets it. */
+    private void sendTracked(Game g, String text, boolean move, boolean startsSilence) {
+        g.inFlight = null;
+        g.inFlightText = text;
+        g.inFlightMove = move;
+        g.inFlightStartsSilence = startsSilence;
+        if (move) {
+            g.myLast = null;
+        }
+        save(g);
+        track(g, out.send(g.opponent, text), move, startsSilence);
     }
 
     /** Follows a sent game message: the next waiting one goes once it is delivered; the silence clock starts. */
@@ -215,9 +307,9 @@ final class Games {
             if (startsSilence) {
                 g.deliveredAt = scheduler.nowMillis();
             }
-            Runnable next = g.waiting.poll();
+            Pending next = g.waiting.poll();
             if (next != null) {
-                next.run();
+                go(g, next);
             }
         });
     }
@@ -247,7 +339,7 @@ final class Games {
         }
         Game g = game(opponentName);
         g.lastNudge = scheduler.nowMillis();
-        track(g, out.send(g.opponent, GameCodec.encode(confirm(g.lastSent))),
+        sendTracked(g, GameCodec.encode(confirm(g.lastSent)),
                 g.lastSent instanceof GameMessage.Move, false); // the silence goes on: §10's 30 min apply
     }
 
@@ -369,6 +461,7 @@ final class Games {
         }
         resign(opponentName);
         games.remove(g);
+        store.delete(SavedGame.name(g));
     }
 
     /** §8.3: the resigner's game is over at once, the opponent's when R arrives. */
@@ -660,13 +753,7 @@ final class Games {
             return;
         }
         g.askedForBoard = true;
-        GameMessage q = new GameMessage.BoardRequest(g.game, g.ply, g.chain.check());
-        Runnable go = () -> track(g, out.send(g.opponent, GameCodec.encode(q)), false, true);
-        if (g.waiting.isEmpty() && (g.inFlight == null || g.inFlight.isDone())) {
-            go.run();
-        } else {
-            g.waiting.add(go);
-        }
+        queue(g, new Pending(new GameMessage.BoardRequest(g.game, g.ply, g.chain.check()), false, true));
     }
 
     /** §7.6: Q is answered with F automatically, at most once per 60 s; my own game goes on from that board. */
@@ -765,8 +852,21 @@ final class Games {
                 .toList();
     }
 
+    /** The same contact: the first 6 bytes of the key, all a saved game keeps (§11), and all a message carries. */
     static boolean same(Contact a, Contact b) {
-        return Arrays.equals(a.publicKey(), b.publicKey());
+        return Arrays.equals(a.publicKey(), 0, 6, b.publicKey(), 0, 6);
+    }
+
+    /** The moves of the game with this opponent, as "e2-e4", from the start or the last full board. */
+    List<String> review(String opponentName) {
+        Game g = game(opponentName);
+        if (g == null) {
+            return List.of();
+        }
+        return g.moves.stream().map(m -> {
+            String[] p = m.split(",");
+            return Game.text(Integer.parseInt(p[0]), Integer.parseInt(p[1]), (char) Integer.parseInt(p[2]));
+        }).toList();
     }
 
     private static String square(int i) {

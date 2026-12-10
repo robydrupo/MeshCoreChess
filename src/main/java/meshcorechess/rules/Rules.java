@@ -97,8 +97,15 @@ public final class Rules {
         };
     }
 
+    /** The board of a FEN (as {@link #fen(Board)} writes it). */
+    public static Board board(String fen) {
+        com.github.bhlangonijr.chesslib.Board engine = new com.github.bhlangonijr.chesslib.Board();
+        engine.loadFromFen(fen);
+        return new Rules(engine).board();
+    }
+
     /** FEN of a board; the en passant square is behind the pawn that just moved; move number 1 (unused). */
-    private static String fen(Board b) {
+    public static String fen(Board b) {
         int[] sq = b.squares();
         StringBuilder s = new StringBuilder();
         for (int rank = 7; rank >= 0; rank--) {

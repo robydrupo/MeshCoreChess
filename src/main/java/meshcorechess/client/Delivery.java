@@ -7,6 +7,8 @@ package meshcorechess.client;
 final class Delivery {
 
     private MoveState state = MoveState.SENDING;
+    /** The attempt being sent now (protocol §7.1), kept so a restart resumes from it (§7.3). */
+    int attempt;
     private final java.util.List<Runnable> whenDone = new java.util.ArrayList<>();
 
     /** Runs {@code r} once the message is delivered or seen (now, if it already is). */
@@ -58,6 +60,12 @@ final class Delivery {
         if (state == MoveState.NOT_DELIVERED) {
             state = MoveState.SENDING;
         }
+    }
+
+    /** The state saved before a restart (§7.3). */
+    void restore(MoveState saved) {
+        state = saved;
+        fire();
     }
 
     /** The opponent's client processed it: their next message includes it (§5). */
