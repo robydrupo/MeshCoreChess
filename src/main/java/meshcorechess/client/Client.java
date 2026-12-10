@@ -3,7 +3,10 @@ package meshcorechess.client;
 import java.util.ArrayList;
 import java.util.List;
 
-import meshcorechess.companion.CompanionFrames;
+import meshcorechess.companion.Command;
+import meshcorechess.companion.CompanionCodec;
+import meshcorechess.companion.FrameException;
+import meshcorechess.companion.Response;
 import meshcorechess.link.RadioLink;
 import meshcorechess.time.Scheduler;
 
@@ -14,6 +17,10 @@ import meshcorechess.time.Scheduler;
  * format of incoming messages), APP_START, GET_CONTACTS, GET_DEVICE_TIME.
  */
 public final class Client {
+
+    /** The protocol version this client speaks: 3 = messages with SNR (V3 frames). */
+    static final int APP_PROTOCOL_VERSION = 3;
+    static final String APP_NAME = "MeshCoreChess";
 
     private final RadioLink link;
     private final Scheduler scheduler;
@@ -29,7 +36,7 @@ public final class Client {
     public void connect() {
         scheduler.post(() -> {
             contacts.clear();
-            link.send(CompanionFrames.deviceQuery());
+            send(new Command.DeviceQuery(APP_PROTOCOL_VERSION));
         });
     }
 
@@ -38,16 +45,25 @@ public final class Client {
         return List.copyOf(contacts);
     }
 
+    private void send(Command command) {
+        link.send(CompanionCodec.encode(command));
+    }
+
     private void handle(byte[] frame) {
-        if (frame.length == 0) {
-            return;
+        Response r;
+        try {
+            r = CompanionCodec.decode(frame);
+        } catch (FrameException e) {
+            return; // a malformed frame is ignored; logging comes with the log story
         }
-        switch (frame[0] & 0xff) {
-            case CompanionFrames.RESP_CODE_DEVICE_INFO -> link.send(CompanionFrames.appStart());
-            case CompanionFrames.RESP_CODE_SELF_INFO -> link.send(CompanionFrames.getContacts());
-            case CompanionFrames.RESP_CODE_CONTACT -> contacts.add(CompanionFrames.decodeContact(frame));
-            case CompanionFrames.RESP_CODE_END_OF_CONTACTS -> link.send(CompanionFrames.getDeviceTime());
-            default -> { }
+        if (r instanceof Response.DeviceInfo) {
+            send(new Command.AppStart(APP_NAME));
+        } else if (r instanceof Response.SelfInfo) {
+            send(new Command.GetContacts());
+        } else if (r instanceof Response.ContactInfo c) {
+            contacts.add(new Contact(c.name(), c.publicKey()));
+        } else if (r instanceof Response.EndOfContacts) {
+            send(new Command.GetDeviceTime());
         }
     }
 }
