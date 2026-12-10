@@ -77,6 +77,79 @@ public final class PlaySteps {
         assertTrue(world.player(who).client().games().get(0).yourTurn(), "still " + who + "'s turn");
     }
 
+    @When("the players reach {}")
+    public void thePlayersReach(String ending) throws java.io.IOException {
+        String file = switch (ending) {
+            case "checkmate" -> "checkmate";
+            case "stalemate" -> "stalemate";
+            case "insufficient material" -> "insufficient-material";
+            case "the 50-move rule" -> "fifty-move-rule";
+            case "threefold repetition" -> "threefold-repetition";
+            default -> throw new IllegalArgumentException("no scripted game for " + ending);
+        };
+        playingGame("Rocca", "Colle", "Kq", "Rocca");
+        playScripted(file);
+    }
+
+    @Then("both see {string}")
+    public void bothSee(String result) {
+        for (Player p : world.players.values()) {
+            assertEquals(result, p.client().result(opponent(p.name())), p.name() + "'s result");
+        }
+    }
+
+    @Then("no message is sent after the last move")
+    public void noMessageAfterTheLastMove() {
+        List<AirPacket> log = world.mesh.airLog();
+        List<String> sinceLastMove = log.subList(world.airMark, log.size()).stream()
+                .map(p -> p.from() + " " + p.kind()).toList();
+        assertEquals(2, sinceLastMove.size(), "the last move and its ACK only: " + sinceLastMove);
+        world.scheduler.advance(3_600_000);
+        assertEquals(log.size(), world.mesh.airLog().size(), "nothing in the hour after");
+    }
+
+    /** Plays a game from src/test/resources/games, White (Rocca) first; marks the air log before the last ply. */
+    void playScripted(String name) throws java.io.IOException {
+        List<String> moves = ScriptedGames.read(name);
+        String[] side = {"Rocca", "Colle"};
+        for (int i = 0; i < moves.size(); i++) {
+            world.airMark = world.mesh.airLog().size();
+            String who = side[i % 2];
+            assertTrue(play(who, moves.get(i)), who + " may play " + moves.get(i) + " (ply " + (i + 1) + ")");
+            world.letMessagesTravel();
+        }
+    }
+
+    private int gameStartMark;
+
+    @When("they play a {int}-ply game with promotions, castling and en passant")
+    public void theyPlayALongGame(int plies) throws java.io.IOException {
+        List<String> moves = ScriptedGames.read("long-300");
+        assertEquals(plies, moves.size());
+        assertTrue(Specials.count(moves).allPresent(), "the scripted game has them all: " + Specials.count(moves));
+        gameStartMark = world.mesh.airLog().size();
+        playScripted("long-300");
+        for (Player p : world.players.values()) {
+            assertEquals(null, p.client().result(opponent(p.name())), "the game is still on");
+        }
+    }
+
+    @Then("every game message on air is {int} bytes")
+    public void everyGameMessageIs(int bytes) {
+        List<AirPacket> log = world.mesh.airLog();
+        List<Integer> sizes = log.stream().filter(p -> p.kind().equals("DM")).map(AirPacket::bytes).distinct().toList();
+        assertEquals(List.of(bytes), sizes, "sizes of all " + log.stream().filter(p -> p.kind().equals("DM")).count()
+                + " direct messages");
+    }
+
+    @Then("the first and the last move are the same size")
+    public void firstAndLastMoveSameSize() {
+        List<AirPacket> moves = world.mesh.airLog().subList(gameStartMark, world.mesh.airLog().size()).stream()
+                .filter(p -> p.kind().equals("DM")).toList();
+        assertEquals(300, moves.size(), "one message per ply");
+        assertEquals(moves.get(0).bytes(), moves.get(moves.size() - 1).bytes());
+    }
+
     @Then("{word}'s board shows {word} and it is {word}'s turn")
     public void boardShows(String who, String move, String turn) {
         Player p = world.player(who);

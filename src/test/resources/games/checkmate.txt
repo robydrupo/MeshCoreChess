@@ -1,0 +1,2 @@
+# Fool's mate: Black mates on ply 4.
+f2f3 e7e5 g2g4 d8h4

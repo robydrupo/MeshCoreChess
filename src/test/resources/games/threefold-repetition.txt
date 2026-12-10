@@ -1,0 +1,2 @@
+# Both knights out and back twice: the start position for the third time on ply 8.
+g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8

@@ -21,3 +21,22 @@ Feature: Play moves
     Given it is Colle's turn
     Then Rocca cannot move
     And Colle cannot play an illegal move
+
+  Scenario Outline: The game ends the same way on both sides with no extra message
+    When the players reach <ending>
+    Then both see "<result>"
+    And no message is sent after the last move
+
+    Examples:
+      | ending                | result                        |
+      | checkmate             | Checkmate, Black wins         |
+      | stalemate             | Draw by stalemate             |
+      | insufficient material | Draw by insufficient material |
+      | the 50-move rule      | Draw by the 50-move rule      |
+      | threefold repetition  | Draw by threefold repetition  |
+
+  Scenario: Messages stay small however long the game is
+    Given Rocca and Colle are playing a game
+    When they play a 300-ply game with promotions, castling and en passant
+    Then every game message on air is 22 bytes
+    And the first and the last move are the same size
