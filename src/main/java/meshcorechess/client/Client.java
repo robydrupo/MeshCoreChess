@@ -423,6 +423,12 @@ public final class Client {
         games.saveChanged();
     }
 
+    /** Closes the finished game with {@code opponent}: removed here, nothing sent (MES-20). */
+    public void closeGame(String opponent) {
+        log("PLAYER", "closes a finished game");
+        games.closeFinished(opponent);
+    }
+
     /** Whether the player may nudge {@code opponent} now (protocol §7.4, §10). */
     public boolean canNudge(String opponent) {
         return games.canNudge(opponent);

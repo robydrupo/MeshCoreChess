@@ -496,6 +496,18 @@ final class Games {
             return;
         }
         resign(opponentName);
+        remove(g);
+    }
+
+    /** A finished game is removed here, with its saved file; nothing goes on air (MES-20). */
+    void closeFinished(String opponentName) {
+        Game g = game(opponentName);
+        if (g != null && g.result != null) {
+            remove(g);
+        }
+    }
+
+    private void remove(Game g) {
         games.remove(g);
         store.delete(SavedGame.name(g));
     }
