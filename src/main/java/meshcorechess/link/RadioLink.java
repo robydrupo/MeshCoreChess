@@ -21,6 +21,9 @@ public interface RadioLink {
         void failed(Failure reason);
 
         void frame(byte[] frame);
+
+        /** The open connection dropped; nothing more arrives through these events. */
+        void closed();
     }
 
     /** Why the connection could not be opened. */

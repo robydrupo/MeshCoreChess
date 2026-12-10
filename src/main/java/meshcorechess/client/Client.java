@@ -29,6 +29,7 @@ public final class Client {
     private enum State {
         CONNECTING("Connecting"),
         BUSY("Radio busy (another app is connected)"),
+        RECONNECTING("Reconnecting"),
         FIRMWARE_TOO_OLD("Radio firmware too old"),
         CONNECTED("Connected");
 
@@ -49,6 +50,10 @@ public final class Client {
     private long radioOffsetMillis;
     private long lastTimestamp;
     private boolean fetching;
+    /** Connected and through the handshake: commands can go to the radio. */
+    private boolean ready;
+    /** What was to be sent while the link was down or not ready, in order (§7.5). */
+    private final List<Runnable> whileDown = new ArrayList<>();
     /** Longest text the radio sends (BaseChatMesh.h:8, protocol §1). */
     static final int MAX_TEXT_BYTES = 160;
     /** Chat panels by contact key, in memory only. */
@@ -81,10 +86,11 @@ public final class Client {
         }
     }
 
-    /** Marks a CMD_RESET_PATH waiting for its reply. */
-    private static final Object RESET = new Object();
+    /** A CMD_RESET_PATH waiting for its reply. */
+    private record Reset(Contact to) {
+    }
 
-    /** Commands waiting for their reply, in order (the radio replies in order): a Sending or RESET. */
+    /** Commands waiting for their reply, in order (the radio replies in order): a Sending or a Reset. */
     private final java.util.ArrayDeque<Object> awaitingReply = new java.util.ArrayDeque<>();
     /** Messages by every ACK the radio expects for one of their attempts (from SENT). */
     private final java.util.Map<Long, Sending> byAck = new java.util.HashMap<>();
@@ -122,11 +128,43 @@ public final class Client {
             public void frame(byte[] frame) {
                 scheduler.post(() -> handle(frame));
             }
+
+            @Override
+            public void closed() {
+                scheduler.post(Client.this::closed);
+            }
         });
     }
 
     private void openFailed() {
-        state = State.BUSY;
+        if (state != State.RECONNECTING) {
+            state = State.BUSY;
+        }
+        scheduler.schedule(backoff.next(), this::open);
+    }
+
+    /**
+     * §7.5: the link dropped. Commands waiting for a reply are lost with it: a message whose SENT never came is sent
+     * again (same attempt, fresh timestamp) once connected; anything else sent meanwhile waits for the link too.
+     */
+    private void closed() {
+        ready = false;
+        fetching = false;
+        state = State.RECONNECTING;
+        List<Runnable> again = new ArrayList<>();
+        for (Object waiting : awaitingReply) {
+            if (waiting instanceof Sending s) {
+                again.add(() -> {
+                    if (!s.done) {
+                        attempt(s);
+                    }
+                });
+            } else if (waiting instanceof Reset r) {
+                again.add(() -> resetPath(r.to()));
+            }
+        }
+        awaitingReply.clear();
+        whileDown.addAll(0, again);
         scheduler.schedule(backoff.next(), this::open);
     }
 
@@ -334,6 +372,14 @@ public final class Client {
     }
 
     private void attempt(Sending s) {
+        if (!ready) {
+            whileDown.add(() -> {
+                if (!s.done) {
+                    attempt(s);
+                }
+            });
+            return;
+        }
         long now = (scheduler.nowMillis() + radioOffsetMillis) / 1000;
         lastTimestamp = Math.max(now, lastTimestamp + 1);
         awaitingReply.add(s);
@@ -351,10 +397,18 @@ public final class Client {
         }
         s.attempt++;
         if (s.attempt == LAST_ATTEMPT && !s.flooded) {
-            awaitingReply.add(RESET);
-            send(new Command.ResetPath(s.to.publicKey()));
+            resetPath(s.to);
         }
         attempt(s);
+    }
+
+    private void resetPath(Contact to) {
+        if (!ready) {
+            whileDown.add(() -> resetPath(to));
+            return;
+        }
+        awaitingReply.add(new Reset(to));
+        send(new Command.ResetPath(to.publicKey()));
     }
 
     private void giveUp(Sending s) {
@@ -394,9 +448,13 @@ public final class Client {
         } else if (r instanceof Response.CurrTime t) {
             radioOffsetMillis = t.epochSeconds() * 1000 - scheduler.nowMillis();
             state = State.CONNECTED;
+            ready = true;
             // §7.5: the radio pushes nothing about messages queued while no app was connected: read them now
             fetching = true;
             send(new Command.SyncNextMessage());
+            List<Runnable> pending = new ArrayList<>(whileDown);
+            whileDown.clear();
+            pending.forEach(Runnable::run);
         } else if (r instanceof Response.MessageWaiting) {
             if (!fetching) {
                 fetching = true;
