@@ -37,6 +37,6 @@ Feature: Play moves
 
   Scenario: Messages stay small however long the game is
     Given Rocca and Colle are playing a game
-    When they play a 300-ply game with promotions, castling and en passant
+    When they play a 300-ply game with promotions, castling, en passant and draw offers
     Then every game message on air is 22 bytes
     And the first and the last move are the same size

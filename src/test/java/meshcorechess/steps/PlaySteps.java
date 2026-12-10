@@ -121,14 +121,37 @@ public final class PlaySteps {
     }
 
     private int gameStartMark;
+    /** Draw offers made (and declined) during the long game: two messages each. */
+    private int drawOffers;
 
-    @When("they play a {int}-ply game with promotions, castling and en passant")
-    public void theyPlayALongGame(int plies) throws java.io.IOException {
-        List<String> moves = ScriptedGames.read("long-300");
+    /** Every 60 plies, from ply 31, the player to move offers a draw, the other declines, then the move (MES-11). */
+    @When("they play a {int}-ply game with promotions, castling, en passant and draw offers")
+    public void theyPlayALongGame(int plies) {
+        List<String> moves;
+        try {
+            moves = ScriptedGames.read("long-300");
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
         assertEquals(plies, moves.size());
         assertTrue(Specials.count(moves).allPresent(), "the scripted game has them all: " + Specials.count(moves));
         gameStartMark = world.mesh.airLog().size();
-        playScripted("long-300");
+        String[] side = {"Rocca", "Colle"};
+        for (int i = 0; i < moves.size(); i++) {
+            String who = side[i % 2];
+            String other = side[(i + 1) % 2];
+            if (i % 60 == 30) {
+                world.player(who).client().offerDraw(other);
+                world.letMessagesTravel();
+                assertTrue(world.player(other).client().drawOffered(who), "offer at ply " + i);
+                world.player(other).client().declineDraw(who);
+                world.letMessagesTravel();
+                drawOffers++;
+            }
+            assertTrue(play(who, moves.get(i)), who + " may play " + moves.get(i) + " (ply " + (i + 1) + ")");
+            world.letMessagesTravel();
+        }
+        assertEquals(5, drawOffers);
         for (Player p : world.players.values()) {
             assertEquals(null, p.client().result(opponent(p.name())), "the game is still on");
         }
@@ -146,7 +169,7 @@ public final class PlaySteps {
     public void firstAndLastMoveSameSize() {
         List<AirPacket> moves = world.mesh.airLog().subList(gameStartMark, world.mesh.airLog().size()).stream()
                 .filter(p -> p.kind().equals("DM")).toList();
-        assertEquals(300, moves.size(), "one message per ply");
+        assertEquals(300 + 2 * drawOffers, moves.size(), "one message per ply, two per declined draw offer");
         assertEquals(moves.get(0).bytes(), moves.get(moves.size() - 1).bytes());
     }
 
