@@ -13,7 +13,8 @@ import java.util.regex.Pattern;
 
 /**
  * The privacy rule (protocol §11) checked over what the client writes: saved files hold only the opponent's 6-byte
- * key prefix (no name, no longer part of a key, no path), and log lines hold codes, sizes and timings only.
+ * key prefix (no name, no longer part of a key, no path); log lines are readable but hold no name, no part of a key
+ * and no chat text (moves may be logged: owner's decision, MES-19).
  */
 public final class PrivacyCheck {
 
@@ -23,9 +24,9 @@ public final class PrivacyCheck {
             "my last move", "last sent", "in flight", "in flight is", "in flight state", "in flight attempt", "waiting",
             "delivered at", "last heard", "last nudge");
 
-    /** The only log lines there are: a time in milliseconds, then an event with numbers. */
+    /** A log line: date, time, a topic in capitals, then words. */
     private static final Pattern LOG_LINE = Pattern.compile(
-            "\\d+ (to radio code \\d+ size \\d+|from radio code -?\\d+ size \\d+|link (opened|closed|failed))");
+            "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3} [A-Z]+ +\\S.*");
 
     private PrivacyCheck() {
     }
@@ -50,9 +51,20 @@ public final class PrivacyCheck {
         }
     }
 
-    public static void logLines(List<String> lines) {
+    /** {@code names}: every node name in the test; {@code chat}: every chat text the clients sent or received. */
+    public static void logLines(List<String> lines, Collection<String> names, Collection<String> chat) {
         for (String line : lines) {
-            assertTrue(LOG_LINE.matcher(line).matches(), "log line with more than codes, sizes and times: " + line);
+            assertTrue(LOG_LINE.matcher(line).matches(), "log line not in the log format: " + line);
+            String lower = line.toLowerCase(Locale.ROOT);
+            for (String name : names) {
+                assertFalse(lower.contains(name.toLowerCase(Locale.ROOT)), "log line holds the name " + name + ": "
+                        + line);
+                String prefix = HexFormat.of().formatHex(FakeKeys.forName(name), 0, 6);
+                assertFalse(lower.contains(prefix), "log line holds " + name + "'s key: " + line);
+            }
+            for (String text : chat) {
+                assertFalse(line.contains(text), "log line holds chat text: " + line);
+            }
         }
     }
 

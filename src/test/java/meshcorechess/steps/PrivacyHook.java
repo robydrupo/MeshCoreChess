@@ -6,7 +6,7 @@ import java.util.Set;
 import io.cucumber.java.After;
 import meshcorechess.fake.PrivacyCheck;
 
-/** After every scenario: what the clients saved and logged follows the privacy rule (protocol §11, MES-15). */
+/** After every scenario: what the clients saved and logged follows the privacy rule (protocol §11, MES-15, MES-19). */
 public class PrivacyHook {
 
     private final World world;
@@ -22,6 +22,9 @@ public class PrivacyHook {
         names.add("Giulia");
         world.stores.forEach((player, store) -> store.files()
                 .forEach((file, bytes) -> PrivacyCheck.savedFile(player + "/" + file, bytes, names)));
-        PrivacyCheck.logLines(world.logLines);
+        Set<String> chat = new LinkedHashSet<>();
+        world.players.values().forEach(p -> p.client().contacts()
+                .forEach(c -> p.client().chat(c.name()).forEach(line -> chat.add(line.text()))));
+        PrivacyCheck.logLines(world.logLines, names, chat);
     }
 }
