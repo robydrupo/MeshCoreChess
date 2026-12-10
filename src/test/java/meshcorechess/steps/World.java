@@ -27,6 +27,12 @@ public final class World {
     final Map<String, BiFunction<String, String, String>> scripts = new LinkedHashMap<>();
     final Map<String, ScriptedPlayer> scripted = new LinkedHashMap<>();
 
+    /** Game IDs a player's client will draw, in order (digit values), instead of random ones. */
+    final Map<String, int[]> gameIds = new LinkedHashMap<>();
+
+    /** Where the air log stood when the step under test started. */
+    int airMark;
+
     /** Contacts left out of a radio: "Rocca>Colle" = Rocca's radio does not have Colle. */
     final java.util.Set<String> missingContacts = new java.util.HashSet<>();
 
@@ -51,7 +57,9 @@ public final class World {
             if (scripts.containsKey(name)) {
                 scripted.put(name, new ScriptedPlayer(r, scheduler, List.of(names), scripts.get(name)));
             } else {
-                players.put(name, new Player(name, r, new Client(r.link(), scheduler, new Random(name.hashCode()))));
+                Random random = gameIds.containsKey(name) ? new FixedRandom(gameIds.get(name))
+                        : new Random(name.hashCode());
+                players.put(name, new Player(name, r, new Client(r.link(), scheduler, random)));
             }
         }
         players.values().forEach(p -> p.client().connect());

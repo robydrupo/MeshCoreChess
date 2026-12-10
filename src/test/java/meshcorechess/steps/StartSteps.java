@@ -155,8 +155,13 @@ public final class StartSteps {
         }
     }
 
+    /** As a Given (no game yet) it sets up a game where {@code who} is to move; as a Then it checks the turn. */
     @Then("it is {word}'s turn")
     public void itIsTurn(String who) {
+        if (world.players.isEmpty() || world.players.values().iterator().next().client().games().isEmpty()) {
+            new PlaySteps(world).setUpTurn(who);
+            return;
+        }
         for (Player p : world.players.values()) {
             assertEquals(p.name().equals(who), p.client().games().get(0).yourTurn(), p.name() + "'s turn");
         }
