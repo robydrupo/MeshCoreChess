@@ -47,6 +47,8 @@ public final class Client {
     private final Backoff backoff = new Backoff();
     private final Games games;
     private final Log log;
+    /** The radio's own name (SELF_INFO), in memory only. */
+    private String selfName = "";
     /** The saved games were read (once, after the first connection's contacts). */
     private boolean loaded;
     /** Radio clock minus scheduler clock, from CURR_TIME. */
@@ -200,6 +202,11 @@ public final class Client {
     /** The contacts read from the radio, in the radio's order. */
     public List<Contact> contacts() {
         return List.copyOf(contacts);
+    }
+
+    /** The radio's own name, once connected ("" before). */
+    public String selfName() {
+        return selfName;
     }
 
     /** What the player is told about the connection. */
@@ -531,6 +538,7 @@ public final class Client {
             send(new Command.AppStart(APP_NAME));
         } else if (r instanceof Response.SelfInfo self) {
             games.setSelf(self.publicKey(), self.name());
+            selfName = self.name();
             send(new Command.GetContacts());
         } else if (r instanceof Response.ContactInfo c) {
             contacts.add(new Contact(c.name(), c.publicKey()));
