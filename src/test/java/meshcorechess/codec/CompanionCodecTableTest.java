@@ -20,10 +20,12 @@ import meshcorechess.companion.CompanionCodec;
 class CompanionCodecTableTest {
 
     /** Commands the client sends. */
-    static final Set<String> COMMANDS = Set.of("app_start", "device_query", "get_contacts", "get_device_time");
+    static final Set<String> COMMANDS = Set.of("app_start", "device_query", "get_contacts", "get_device_time",
+            "sync_next_message", "send_text");
     /** Radio frames the client reads. */
     static final Set<String> RESPONSES = Set.of("ok", "error", "self_info", "device_info", "contacts_start",
-            "contact", "end_of_contacts", "curr_time");
+            "contact", "end_of_contacts", "curr_time", "sent", "contact_message_v3", "no_more_messages",
+            "advert", "path_updated", "send_confirmed", "message_waiting");
 
     @TestFactory
     Stream<DynamicTest> clientCodecMatchesTheTable() throws Exception {
