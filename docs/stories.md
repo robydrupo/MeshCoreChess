@@ -251,6 +251,11 @@ Integration
 - Corrupt Colle's saved game between moves: the next message is caught by `CC`; `Q` + `F` on air (8 and 54
   bytes of text, 22 and 70 bytes on air).
 
+Decisions (owner): `F` counts only after I asked with `Q`; a `Q` gets one `F` per 60 s. A frozen game refuses
+moves, draw offers and nudges, and ignores moves that arrive; resign, abandon and ask-for-board stay. The client that
+answers `Q` also goes on from the board it sent (chain `c_F`). Without saved games yet, the disagreement in tests
+comes from a player's old install (a second radio with that player's key).
+
 ### 13. Radio connection lost and found
 
 Scenarios
