@@ -378,10 +378,20 @@ two game panels (headless); a smoke test builds the window without showing it; `
   (moving them is a test change, own commit). A `Scheduler` on Android's main thread.
 - Tests: `:android:assembleDebug` builds; a unit test of the Android scheduler; the demo by hand on the emulator.
 
+  **Decisions (MES-22):** Gradle 9.6.1 and Android Gradle Plugin 9.5.3 (no recent plugin runs on Gradle 9.3.0);
+  compileSdk 37.2 (the Compose BOM needs it), targetSdk 36, minSdk 26. The module is included only where an Android
+  SDK is found. Animal Sniffer checks `core` against API 26 with desugaring: `HexFormat`, `writeBytes`,
+  `Files.readString` and `StringBuilder.isEmpty` replaced (`Bytes`, tested); records allowed, as D8 rewrites them
+  (seen in the APK). Robolectric runs its Android 34 sandbox (newer ones need Java 21). The demo's fakes are in the
+  debug build only (none in the release APK); its screen is never skipped by Compose, which cannot watch the
+  client's plain-Java state. The fakes themselves still use `HexFormat`, so the demo needs Android 14 or later.
+
 ### 22. Android game screen
 
 - A touch board in portrait (turned round for Black, promotion choice) and the desktop window's parts: status,
   invitations, actions, chat, notices. No game logic in the screen; anything new goes into `core` with a scenario.
+  First move the game description the desktop window builds (`GamePanel.describe`: "Against …, you play …", whose
+  move, last move, not counted) into `core`, so both screens show the same words.
 - Tests: a whole game by tapping two screens against the fake radios; the manual checklist on the emulator.
 
 ### 23. Android Bluetooth **[radio]**

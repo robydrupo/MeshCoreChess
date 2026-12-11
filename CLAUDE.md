@@ -11,7 +11,7 @@ messages, through a companion radio connected by Bluetooth. The common MeshApp r
 ## Stack
 
 Java 17 (toolchain), Gradle wrapper (`./gradlew`), chesslib (rules), SimpleJavaBLE (Bluetooth), Swing (UI),
-JUnit 5 + Cucumber-JVM.
+JUnit 5 + Cucumber-JVM. Android: Kotlin, Jetpack Compose, Android Gradle Plugin, Robolectric (tests).
 
 ## Modules
 
@@ -20,6 +20,11 @@ JUnit 5 + Cucumber-JVM.
   through `RadioLink`, `Scheduler`, `GameStore` and `Log`. Anything an app needs to decide about the game goes here,
   with a scenario, so the apps stay thin.
 - `desktop`: the Swing window, SimpleJavaBLE, the app folder and the installers.
+- `android`: the Android app (Kotlin, Compose; Android 8.0 and later). Included only where an Android SDK is found
+  (`ANDROID_HOME`, or `sdk.dir` in `local.properties`), so the rest builds with Java alone. Its debug build carries a
+  demo on `core`'s fakes; the release build does not.
+- `core` must run on Android 8.0: `./gradlew test` checks its calls against Android API 26 with desugaring (Animal
+  Sniffer). Use `Bytes` for hex and byte ranges; records are fine (Android's build rewrites them).
 - `specs/`, `packaging/` and `docs/` stay at the top, shared. Tests run from the top folder.
 
 ## Build and test
@@ -34,6 +39,9 @@ JUnit 5 + Cucumber-JVM.
   radio is used. Before a release, go through `docs/manual-checklist.md` with it.
 - `./gradlew screenshots` saves the README's pictures in `docs/screenshots` (fake radios, fictional names); run it
   after a visible change to the window.
+- `./gradlew :android:assembleDebug` builds the Android app with its demo (`android/build/outputs/apk/debug`);
+  install it on the emulator with `adb install -r` on that APK. The Android unit tests (Robolectric, on its Android
+  34 sandbox, which runs on Java 17) are part of `./gradlew test`.
 - Real-radio tests are tagged `@radio` and excluded; only the owner runs them.
 
 ## Tests

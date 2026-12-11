@@ -7,7 +7,8 @@ Each move is one short text message (22 bytes on air). The client retries, resen
 keeps games across restarts and radio reboots, and resynchronises boards that differ. The full message format and
 every failure case are in [docs/protocol.md](docs/protocol.md).
 
-**Status:** complete against simulated radios; not yet tried on real hardware.
+**Status:** complete against simulated radios; not yet tried on real hardware. An Android app is under way: so far
+a demo on simulated radios (`./gradlew :android:assembleDebug`, needs the Android SDK).
 
 ## Screenshots
 
