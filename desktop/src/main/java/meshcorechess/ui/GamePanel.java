@@ -66,7 +66,7 @@ public final class GamePanel extends JPanel {
     private final JTextArea chat = area(6);
     private final JTextField chatInput = new JTextField();
     private final JButton chatSend = new JButton("Send");
-    private final JTextArea notices = area(4);
+    private final JTextArea notices = area(5);
     private final java.util.Map<String, JButton> acceptButtons = new java.util.HashMap<>();
     private final java.util.Map<String, JButton> declineButtons = new java.util.HashMap<>();
 
@@ -94,14 +94,17 @@ public final class GamePanel extends JPanel {
         status.setFont(status.getFont().deriveFont(Font.BOLD));
         side.add(titled("Radio", status));
         side.add(titled("Game", gameText));
-        JPanel invite = new JPanel(new GridLayout(0, 1, 4, 4));
-        invite.add(contactPicker);
+        // the contact and the invite buttons on top; invitations below, each at its own height (MES-27)
+        JPanel pickAndInvite = new JPanel(new GridLayout(0, 1, 4, 4));
+        pickAndInvite.add(contactPicker);
         JPanel inviteButtons = new JPanel(new GridLayout(1, 2, 4, 4));
         inviteButtons.add(inviteAsWhite);
         inviteButtons.add(inviteAsBlack);
-        invite.add(inviteButtons);
-        invitesPanel.setLayout(new GridLayout(0, 1, 4, 4));
-        invite.add(invitesPanel);
+        pickAndInvite.add(inviteButtons);
+        JPanel invite = new JPanel(new BorderLayout(4, 4));
+        invite.add(pickAndInvite, BorderLayout.NORTH);
+        invitesPanel.setLayout(new BoxLayout(invitesPanel, BoxLayout.Y_AXIS));
+        invite.add(invitesPanel, BorderLayout.CENTER);
         side.add(titled("New game", invite));
         JPanel buttons = new JPanel(new GridLayout(0, 2, 4, 4));
         for (JButton b : List.of(resign, offerDraw, acceptDraw, declineDraw, nudge, retry, askBoard, closeGame)) {
@@ -109,13 +112,13 @@ public final class GamePanel extends JPanel {
         }
         side.add(titled("Actions", buttons));
         JPanel chatPanel = new JPanel(new BorderLayout(4, 4));
-        chatPanel.add(new JScrollPane(chat), BorderLayout.CENTER);
+        chatPanel.add(scrolling(chat), BorderLayout.CENTER);
         JPanel chatLine = new JPanel(new BorderLayout(4, 4));
         chatLine.add(chatInput, BorderLayout.CENTER);
         chatLine.add(chatSend, BorderLayout.EAST);
         chatPanel.add(chatLine, BorderLayout.SOUTH);
         side.add(titled("Chat", chatPanel));
-        side.add(titled("Notices", new JScrollPane(notices)));
+        side.add(titled("Notices", scrolling(notices)));
         add(side, BorderLayout.EAST);
 
         inviteAsWhite.addActionListener(e -> invite(Colour.WHITE));
@@ -333,6 +336,18 @@ public final class GamePanel extends JPanel {
         return items;
     }
 
+    /** A text area that scrolls, never shorter than 3 lines (MES-27). */
+    private static JScrollPane scrolling(JTextArea area) {
+        return new JScrollPane(area) {
+            @Override
+            public Dimension getMinimumSize() {
+                int lines = 3 * area.getFontMetrics(area.getFont()).getHeight();
+                java.awt.Insets in = getInsets();
+                return new Dimension(super.getMinimumSize().width, lines + in.top + in.bottom);
+            }
+        };
+    }
+
     private static JTextArea area(int rows) {
         JTextArea a = new JTextArea(rows, 24);
         a.setEditable(false);
@@ -341,8 +356,18 @@ public final class GamePanel extends JPanel {
         return a;
     }
 
+    /**
+     * A titled section. Only chat and notices scroll; every other section keeps the height its parts need, so when an
+     * invitation arrives in a window of fixed size, chat and notices give up the room (MES-27).
+     */
     private static JComponent titled(String title, JComponent c) {
-        JPanel p = new JPanel(new BorderLayout());
+        boolean scrolls = c instanceof JScrollPane || c.getComponentCount() > 0 && c.getComponent(0) instanceof JScrollPane;
+        JPanel p = scrolls ? new JPanel(new BorderLayout()) : new JPanel(new BorderLayout()) {
+            @Override
+            public Dimension getMinimumSize() {
+                return getPreferredSize();
+            }
+        };
         p.setBorder(BorderFactory.createTitledBorder(title));
         p.add(c, BorderLayout.CENTER);
         return p;
