@@ -82,12 +82,16 @@ fun GameScreen(client: Client, input: MoveInput, tag: String = "") {
         val canInvite = client.canStartGame()
         for (contact in client.contacts()) {
             val name = contact.name()
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
-                Text(name, Modifier.align(Alignment.CenterVertically).width(96.dp))
-                OutlinedButton({ client.invite(name, Colour.WHITE) }, Modifier.testTag("$tag/invite/$name/white"),
-                    enabled = canInvite) { Text("Invite as White") }
-                OutlinedButton({ client.invite(name, Colour.BLACK) }, Modifier.testTag("$tag/invite/$name/black"),
-                    enabled = canInvite) { Text("Invite as Black") }
+            Text(name)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ client.invite(name, Colour.WHITE) },
+                    Modifier.weight(1f).testTag("$tag/invite/$name/white"), enabled = canInvite) {
+                    Text("Invite as White")
+                }
+                OutlinedButton({ client.invite(name, Colour.BLACK) },
+                    Modifier.weight(1f).testTag("$tag/invite/$name/black"), enabled = canInvite) {
+                    Text("Invite as Black")
+                }
             }
         }
 
