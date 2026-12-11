@@ -38,10 +38,12 @@ class WindowLayoutTest {
         rocca = panel("Rocca", "Colle", 1);
         colle = panel("Colle", "Rocca", 2);
         travel();
+        Dimension opening = colle.getPreferredSize(); // the window keeps it when an invitation arrives
         rocca.contactPicker().setSelectedItem("Colle");
         rocca.inviteAsWhiteButton().doClick();
         travel();
-        layOut(colle);
+        layOut(colle, opening);
+        assertTrue(visibleLines(colle.chatArea()) >= 1, "chat still shows");
 
         assertWhollyInside(colle.acceptButton("Rocca"), colle);
         assertWhollyInside(colle.declineButton("Rocca"), colle);
@@ -91,7 +93,11 @@ class WindowLayoutTest {
 
     /** What pack() does to the window: its preferred size, then every container laid out. */
     private static void layOut(GamePanel panel) {
-        panel.setSize(panel.getPreferredSize());
+        layOut(panel, panel.getPreferredSize());
+    }
+
+    private static void layOut(GamePanel panel, Dimension size) {
+        panel.setSize(size);
         layOutTree(panel);
     }
 
