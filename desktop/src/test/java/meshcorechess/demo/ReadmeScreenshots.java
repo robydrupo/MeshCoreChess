@@ -30,8 +30,6 @@ public final class ReadmeScreenshots {
 
     /** Pictures at twice the window's size, sharp on high-resolution screens. */
     private static final int SCALE = 2;
-    private static final int EXTRA_WIDTH = 60;
-    private static final int EXTRA_HEIGHT = 220;
 
     private final VirtualScheduler scheduler = new VirtualScheduler(1_800_000_000_000L);
     private final SimulatedMesh mesh = new SimulatedMesh();
@@ -115,10 +113,7 @@ public final class ReadmeScreenshots {
     private void save(ChessWindow window, String name) {
         Container content = window.getContentPane();
         ((GamePanel) content).refresh();
-        // At its packed size the side column is squeezed to the board's height; this is the window a player
-        // would resize to, with room for the chat and the notices.
-        window.pack();
-        window.setSize(window.getWidth() + EXTRA_WIDTH, window.getHeight() + EXTRA_HEIGHT);
+        // the window as it opened (MES-27): it keeps that size when invitations, chat and notices come
         window.validate();
         BufferedImage image = new BufferedImage(content.getWidth() * SCALE, content.getHeight() * SCALE,
                 BufferedImage.TYPE_INT_RGB);
