@@ -1,7 +1,7 @@
 # MeshCore Chess: stories and tests
 
-Tracked in Linear, project "MeshCore Chess v1": story *n* is issue MES-*(n+1)* (story 1 = MES-2 … story 17 =
-MES-18). Linear is the place for status; this file is the reference copy.
+Tracked in Linear, project "MeshCore Chess v1": story *n* is issue MES-*(n+1)* (story 1 = MES-2 … story 26 =
+MES-27). Linear is the place for status; this file is the reference copy.
 
 Each story lists, test-first, in this order:
 
@@ -355,3 +355,52 @@ two game panels (headless); a smoke test builds the window without showing it; `
 
   **Decisions (MES-20):** contacts of other types are dropped when read, so their messages are ignored like any
   unknown node's. Protocol §8.1 updated.
+
+### 20. Shared core
+
+- Gradle modules: `core` (plain Java: protocol, codec, client, games, rules, saved-game and log formats, the
+  `RadioLink`, `Scheduler`, `GameStore` and `Log` seams; depends on chesslib only) and `desktop` (Swing,
+  SimpleJavaBLE, app folder, jpackage). Nothing changes for players.
+- The texts players read stay in `core`, so every app shows the same words.
+- Tests: everything passes unchanged, only moved (own commit); a test fails when `core` uses `android.*`,
+  `java.awt.*`, `javax.swing.*` or `org.simpleble.*`; `run`, `demo`, `screenshots`, `packageApp`, `radioTest` work
+  as before.
+
+### 21. Android app skeleton
+
+- An `android` module (Kotlin, Compose, minimum Android 8.0) using only `core`'s public client interface.
+- A demo mode against a simulated opponent on fake radios, nothing transmitted; the fakes are shared unchanged
+  (moving them is a test change, own commit). A `Scheduler` on Android's main thread.
+- Tests: `:android:assembleDebug` builds; a unit test of the Android scheduler; the demo by hand on the emulator.
+
+### 22. Android game screen
+
+- A touch board in portrait (turned round for Black, promotion choice) and the desktop window's parts: status,
+  invitations, actions, chat, notices. No game logic in the screen; anything new goes into `core` with a scenario.
+- Tests: a whole game by tapping two screens against the fake radios; the manual checklist on the emulator.
+
+### 23. Android Bluetooth **[radio]**
+
+- Permissions with an explanation; a listening-only scan ("MeshCore-…" first, all devices on request, connect at once
+  to a single radio); a `RadioLink` over Android's Bluetooth (Nordic UART, RX written with response, MTU, one GATT
+  operation at a time, a drop reported once). Nothing about the radio saved.
+- Tests: link unit tests behind a seam, as `BleRadioLinkTest`; a tagged test on the owner's phone and radio,
+  transmitting nothing unless the owner says so.
+
+### 24. Android background and notifications
+
+- The owner chooses at the start: a foreground service keeping the link open, or catching up when the app opens.
+- Notifications for your move, invitations and game endings; no names or chat on the lock screen unless allowed.
+  Saved games in the app's private storage, same format as desktop.
+- Tests: scenarios for anything new in `core`; by hand on a locked phone.
+
+### 25. Android release
+
+- A signed release APK (key kept out of the repo, how to supply it documented); sharing the log file; README and
+  phone screenshots; the manual checklist for the phone; licences of every Android dependency checked.
+
+### 26. Desktop window fixes
+
+- The invitation row hides the Decline button; the window opens too small for the chat and notices.
+- Tests: window tests that Decline is visible and works, and that chat and notices show a few lines at the opening
+  size; `./gradlew screenshots` without enlarging the window, pictures made again.
