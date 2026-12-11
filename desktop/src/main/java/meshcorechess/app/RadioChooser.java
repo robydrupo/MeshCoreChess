@@ -20,6 +20,7 @@ import javax.swing.WindowConstants;
 
 import meshcorechess.ble.BlePeripheral;
 import meshcorechess.ble.RadioScanner;
+import meshcorechess.ble.Radios;
 
 /**
  * Finds the radio: scans for 5 s (listening only) and connects at once when exactly one "MeshCore-..." radio is
@@ -101,7 +102,7 @@ final class RadioChooser {
                 found.forEach(p -> names.addElement(p.name()));
                 if (found.isEmpty()) {
                     status.setText("No radio found. Is it on and near? Scan again, or show all devices.");
-                } else if (found.size() == 1 && first && !showAll) {
+                } else if (Radios.connectAtOnce(found.size(), first, showAll)) {
                     pick(0);
                 } else {
                     status.setText("Pick your radio and press Connect.");
