@@ -21,7 +21,8 @@ import meshcorechess.fake.VirtualScheduler;
 
 /**
  * The window at the size it opens at (MES-27): an invitation's Decline button can be seen and clicked, and chat and
- * notices show a few lines. Headless: the panel is laid out at its preferred size, which is what the window packs to.
+ * notices show a few lines. Headless: the panel is laid out at its preferred size before the radio connects, which
+ * is what the window packs to (the app connects after opening it) and keeps.
  */
 class WindowLayoutTest {
 
@@ -37,13 +38,14 @@ class WindowLayoutTest {
     void anInvitationsDeclineButtonCanBeSeenAndDeclines() {
         rocca = panel("Rocca", "Colle", 1);
         colle = panel("Colle", "Rocca", 2);
+        Dimension opening = colle.getPreferredSize(); // packed before connecting, and kept after
         travel();
-        Dimension opening = colle.getPreferredSize(); // the window keeps it when an invitation arrives
         rocca.contactPicker().setSelectedItem("Colle");
         rocca.inviteAsWhiteButton().doClick();
         travel();
         layOut(colle, opening);
-        assertTrue(visibleLines(colle.chatArea()) >= 1, "chat still shows");
+        assertTrue(visibleLines(colle.chatArea()) >= 3, "chat lines: " + visibleLines(colle.chatArea()));
+        assertTrue(visibleLines(colle.noticesArea()) >= 3, "notice lines: " + visibleLines(colle.noticesArea()));
 
         assertWhollyInside(colle.acceptButton("Rocca"), colle);
         assertWhollyInside(colle.declineButton("Rocca"), colle);
@@ -58,8 +60,9 @@ class WindowLayoutTest {
     @Test
     void chatAndNoticesShowAFewLinesAtTheOpeningSize() {
         rocca = panel("Rocca", "Colle", 1);
+        Dimension opening = rocca.getPreferredSize();
         travel();
-        layOut(rocca);
+        layOut(rocca, opening);
         assertTrue(visibleLines(rocca.chatArea()) >= 3, "chat lines: " + visibleLines(rocca.chatArea()));
         assertTrue(visibleLines(rocca.noticesArea()) >= 3, "notice lines: " + visibleLines(rocca.noticesArea()));
     }
@@ -82,7 +85,9 @@ class WindowLayoutTest {
             assertTrue(new Rectangle(p.getSize()).contains(inParent), "cut off by its container: " + inParent
                     + " in " + p.getSize());
         }
-        assertTrue(c.getWidth() >= c.getPreferredSize().width, "squeezed: " + c.getWidth());
+        Dimension wanted = c.getPreferredSize();
+        assertTrue(c.getWidth() >= wanted.width && c.getHeight() >= wanted.height,
+                "squeezed: " + c.getSize() + ", needs " + wanted);
     }
 
     /** How many lines of text the area's scroll pane shows. */
