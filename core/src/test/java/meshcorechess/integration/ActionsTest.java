@@ -65,8 +65,9 @@ class ActionsTest {
         playing();
         colle.offerDraw("Rocca");
         travel();
-        assertEquals(Set.of(Action.RESIGN, Action.ACCEPT_DRAW, Action.DECLINE_DRAW), rocca.actions("Colle"));
-        assertEquals(Set.of(Action.RESIGN), colle.actions("Rocca"), "the offer is open");
+        assertEquals(Set.of(Action.RESIGN, Action.OFFER_DRAW, Action.ACCEPT_DRAW, Action.DECLINE_DRAW),
+                rocca.actions("Colle"), "the desktop window's rule: the one offered to may offer back");
+        assertEquals(Set.of(Action.RESIGN), colle.actions("Rocca"), "Colle's offer is open");
     }
 
     @Test
@@ -74,7 +75,7 @@ class ActionsTest {
         playing();
         rocca.act("Colle", Action.RESIGN);
         travel();
-        assertEquals("Black wins by resignation", rocca.result("Colle"));
+        assertEquals("Colle wins by resignation", rocca.result("Colle"));
         assertEquals(Set.of(Action.CLOSE_GAME), rocca.actions("Colle"));
         assertEquals(Set.of(Action.CLOSE_GAME), colle.actions("Rocca"));
         rocca.act("Colle", Action.CLOSE_GAME);
