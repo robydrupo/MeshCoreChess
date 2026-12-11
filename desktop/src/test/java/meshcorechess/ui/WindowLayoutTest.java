@@ -39,6 +39,7 @@ class WindowLayoutTest {
         rocca = panel("Rocca", "Colle", 1);
         colle = panel("Colle", "Rocca", 2);
         Dimension opening = colle.getPreferredSize(); // packed before connecting, and kept after
+        layOut(colle, opening);
         travel();
         rocca.contactPicker().setSelectedItem("Colle");
         rocca.inviteAsWhiteButton().doClick();
@@ -61,6 +62,7 @@ class WindowLayoutTest {
     void chatAndNoticesShowAFewLinesAtTheOpeningSize() {
         rocca = panel("Rocca", "Colle", 1);
         Dimension opening = rocca.getPreferredSize();
+        layOut(rocca, opening);
         travel();
         layOut(rocca, opening);
         assertTrue(visibleLines(rocca.chatArea()) >= 3, "chat lines: " + visibleLines(rocca.chatArea()));
@@ -96,14 +98,24 @@ class WindowLayoutTest {
         return area.getParent().getHeight() / line; // the scroll pane's viewport
     }
 
-    /** What pack() does to the window: its preferred size, then every container laid out. */
-    private static void layOut(GamePanel panel) {
-        layOut(panel, panel.getPreferredSize());
-    }
-
+    /**
+     * What the window does at a size: pack() at opening, then again after a change (an invitation shown). Headless,
+     * validate() does nothing, so every container forgets its cached sizes (as a change does on screen) and is laid
+     * out, parents first.
+     */
     private static void layOut(GamePanel panel, Dimension size) {
+        forget(panel);
         panel.setSize(size);
         layOutTree(panel);
+    }
+
+    private static void forget(Container c) {
+        c.invalidate();
+        for (Component child : c.getComponents()) {
+            if (child instanceof Container k) {
+                forget(k);
+            }
+        }
     }
 
     private static void layOutTree(Container c) {
