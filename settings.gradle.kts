@@ -5,3 +5,17 @@ plugins {
 }
 
 rootProject.name = "meshcorechess"
+
+// core: the game, protocol and client in plain Java, shared by every app. desktop: the Swing app (MES-21).
+include("core", "desktop")
+
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+        // chesslib is published only on JitPack; nothing else may come from there
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter { includeGroup("com.github.bhlangonijr") }
+        }
+    }
+}

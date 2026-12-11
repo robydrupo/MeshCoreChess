@@ -1,5 +1,5 @@
+// The desktop app (macOS, Windows, Linux): Swing window, Bluetooth through SimpleJavaBLE, installers (MES-21).
 plugins {
-    java
     application
 }
 
@@ -7,33 +7,26 @@ java {
     toolchain { languageVersion = JavaLanguageVersion.of(17) }
 }
 
-repositories {
-    mavenCentral()
-    // chesslib is published only on JitPack; nothing else may come from there
-    exclusiveContent {
-        forRepository { maven("https://jitpack.io") }
-        filter { includeGroup("com.github.bhlangonijr") }
-    }
+base {
+    archivesName = "meshcorechess"
 }
 
-val cucumberVersion = "7.15.0"
 val junitVersion = "5.10.2"
 
 dependencies {
-    implementation("com.github.bhlangonijr:chesslib:1.3.7") // Apache-2.0, rules engine (only via meshcorechess.rules)
+    implementation(project(":core"))
     // Bluetooth (only via meshcorechess.ble). 1.4.0 is under BUSL-1.1, accepted by the owner; 1.5.0 and later
     // move to NCSL-1.0: check before upgrading. Bundles native libraries for macOS, Windows and Linux.
     implementation("org.simpleble:simplejavable:1.4.0")
     testImplementation(platform("org.junit:junit-bom:$junitVersion"))
     testImplementation("org.junit.jupiter:junit-jupiter")
-    testImplementation("io.cucumber:cucumber-java:$cucumberVersion")
-    testImplementation("io.cucumber:cucumber-junit-platform-engine:$cucumberVersion")
-    testImplementation("io.cucumber:cucumber-picocontainer:$cucumberVersion")
+    testImplementation(testFixtures(project(":core")))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 application {
     mainClass = "meshcorechess.Main"
+    applicationName = "meshcorechess"
 }
 
 val appVersion = "1.0.0"
@@ -45,13 +38,7 @@ tasks.test {
     useJUnitPlatform {
         excludeTags("radio")
     }
-    // Scenarios live outside the source tree, in specs/scenarios (see CLAUDE.md).
-    systemProperty("cucumber.features", file("specs/scenarios").absolutePath)
-    systemProperty("cucumber.glue", "meshcorechess.steps")
-    systemProperty("cucumber.plugin", "pretty, summary")
-    systemProperty("cucumber.ansi-colors.disabled", "true")
-    systemProperty("cucumber.filter.tags", "not @radio")
-    inputs.dir("specs")
+    workingDir = rootProject.projectDir
     testLogging {
         events("passed", "skipped", "failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
@@ -75,7 +62,7 @@ tasks.register<JavaExec>("screenshots") {
     classpath = sourceSets["test"].runtimeClasspath
     mainClass = "meshcorechess.demo.ReadmeScreenshots"
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
-    args(layout.projectDirectory.dir("docs/screenshots").asFile.path)
+    args(rootProject.file("docs/screenshots").path)
 }
 
 // Tests on the owner's real radio (MES-18): run only by the owner. Without -Psend=yes nothing is transmitted.
@@ -110,16 +97,16 @@ tasks.register("packageApp") {
         val exe = if (os.startsWith("windows")) "jpackage.exe" else "jpackage"
         val jpackage = File(bin, exe).absolutePath
         val lib = layout.buildDirectory.dir("install/meshcorechess/lib").get().asFile
-        val out = layout.buildDirectory.dir("installer").get().asFile
+        val out = rootProject.layout.buildDirectory.dir("installer").get().asFile
         out.deleteRecursively()
-        val mainJar = lib.listFiles()!!.first { it.name.startsWith("meshcorechess") }.name
+        val mainJar = "meshcorechess.jar"
         // icons made from packaging/icon/icon-1024.png (see packaging/icon/README.md)
         val iconType = if (os.startsWith("mac")) "icns" else if (os.startsWith("windows")) "ico" else "png"
         val common = listOf(
             "--name", "MeshCore Chess", "--app-version", appVersion, "--vendor", "MeshCore Chess",
             "--description", "Chess over MeshCore direct messages",
             "--input", lib.absolutePath, "--main-jar", mainJar, "--main-class", "meshcorechess.Main",
-            "--icon", file("packaging/icon/MeshCoreChess." + iconType).absolutePath,
+            "--icon", rootProject.file("packaging/icon/MeshCoreChess." + iconType).absolutePath,
             "--dest", out.absolutePath)
         fun run(args: List<String>) {
             val p = ProcessBuilder(listOf(jpackage) + args).inheritIO().start()
