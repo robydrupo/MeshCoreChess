@@ -30,7 +30,6 @@ import meshcorechess.client.Client;
 import meshcorechess.client.Contact;
 import meshcorechess.client.GameView;
 import meshcorechess.client.InviteView;
-import meshcorechess.client.MoveState;
 import meshcorechess.game.Board;
 import meshcorechess.game.GameMessage.Colour;
 
@@ -159,7 +158,7 @@ public final class GamePanel extends JPanel {
         askBoard.setEnabled(frozen);
         chatInput.setEnabled(o != null);
         chatSend.setEnabled(o != null);
-        gameText.setText(describe(g, o));
+        gameText.setText(String.join("\n", client.summary(o))); // the same words in every app (MES-23)
         String chatText = o == null ? "" : String.join("\n", client.chat(o).stream()
                 .map(l -> (l.mine() ? "You: " : o + ": ") + l.text()).toList());
         if (!chatText.equals(chat.getText())) {
@@ -248,33 +247,6 @@ public final class GamePanel extends JPanel {
     }
 
     // inner workings
-
-    private String describe(GameView g, String o) {
-        if (g == null) {
-            List<String> sent = client.invitesSent();
-            return sent.isEmpty() ? "No game. Pick a contact and invite them."
-                    : "Waiting for " + String.join(", ", sent) + " to answer.";
-        }
-        StringBuilder s = new StringBuilder("Against " + o + ", you play "
-                + (g.yourColour() == Colour.WHITE ? "White" : "Black") + "\n");
-        String result = client.result(o);
-        if (result != null) {
-            s.append(result);
-        } else if (client.boardFrozen(o)) {
-            s.append("Your board differs from " + o + "'s: ask for theirs, or resign.");
-        } else {
-            s.append(g.yourTurn() ? "Your move" : o + " to move");
-        }
-        MoveState last = client.myMoveState(o);
-        if (last != null) {
-            s.append("\nYour last move: ").append(last.label());
-        }
-        String notCounted = client.notCounted(o);
-        if (notCounted != null) {
-            s.append("\nNot counted: ").append(notCounted);
-        }
-        return s.toString();
-    }
 
     private void refreshInvites() {
         List<InviteView> invites = client.invites();

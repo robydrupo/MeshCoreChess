@@ -342,6 +342,39 @@ public final class Client {
         return played;
     }
 
+    /**
+     * The game summary the screen shows, one line each (MES-23): who and which colour, whose move or how it ended,
+     * the last move's state, what is not counted. With no game: what to do next. The same words in every app.
+     */
+    public List<String> summary(String opponent) {
+        GameView g = opponent == null ? null
+                : games().stream().filter(v -> v.opponent().equals(opponent)).findFirst().orElse(null);
+        if (g == null) {
+            List<String> sent = invitesSent();
+            return List.of(sent.isEmpty() ? "No game. Pick a contact and invite them."
+                    : "Waiting for " + String.join(", ", sent) + " to answer.");
+        }
+        List<String> lines = new ArrayList<>();
+        lines.add("Against " + opponent + ", you play " + (g.yourColour() == Colour.WHITE ? "White" : "Black"));
+        String result = result(opponent);
+        if (result != null) {
+            lines.add(result);
+        } else if (boardFrozen(opponent)) {
+            lines.add("Your board differs from " + opponent + "'s: ask for theirs, or resign.");
+        } else {
+            lines.add(g.yourTurn() ? "Your move" : opponent + " to move");
+        }
+        MoveState last = myMoveState(opponent);
+        if (last != null) {
+            lines.add("Your last move: " + last.label());
+        }
+        String notCounted = notCounted(opponent);
+        if (notCounted != null) {
+            lines.add("Not counted: " + notCounted);
+        }
+        return lines;
+    }
+
     /** The moves of the game with this opponent, read-only, as "e2-e4" (finished games stay to be reviewed). */
     public List<String> review(String opponent) {
         return games.review(opponent);
