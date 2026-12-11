@@ -136,7 +136,7 @@ public final class Rules {
             }
         }
         String ep = b.epFile() == 0 ? "-" : "" + "abcdefgh".charAt(b.epFile() - 1) + (b.blackToMove() ? '3' : '6');
-        return s + " " + (b.blackToMove() ? 'b' : 'w') + " " + (castling.isEmpty() ? "-" : castling) + " " + ep + " "
+        return s + " " + (b.blackToMove() ? 'b' : 'w') + " " + (castling.length() == 0 ? "-" : castling) + " " + ep + " "
                 + b.halfmoveClock() + " 1";
     }
 

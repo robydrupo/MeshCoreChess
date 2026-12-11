@@ -2,7 +2,6 @@ package meshcorechess.client;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +33,7 @@ final class SavedGame {
     /** The store name: the opponent's key prefix and the game ID's value (0-4095; IDs differ only in case). */
     static String name(Games.Game g) {
         int id = Digits.valueOf(g.game.charAt(0)) * 64 + Digits.valueOf(g.game.charAt(1));
-        return HexFormat.of().formatHex(g.opponent.publicKey(), 0, 6) + "-" + String.format("%04d", id);
+        return Bytes.hex(g.opponent.publicKey(), 0, 6) + "-" + String.format("%04d", id);
     }
 
     static String write(Games.Game g) {
@@ -42,7 +41,7 @@ final class SavedGame {
         s.append("# MeshCore Chess saved game. The opponent is known only by the first 6 bytes of their key.\n");
         put(s, "format", "" + FORMAT);
         put(s, "game", g.game);
-        put(s, "opponent key prefix", HexFormat.of().formatHex(g.opponent.publicKey(), 0, 6));
+        put(s, "opponent key prefix", Bytes.hex(g.opponent.publicKey(), 0, 6));
         put(s, "you play", colour(g.yours));
         put(s, "inviter plays", colour(g.inviter));
         put(s, "start", g.baseBoard == null ? "standard" : "ply " + g.base + ", " + Rules.fen(g.baseBoard));
@@ -52,7 +51,7 @@ final class SavedGame {
             moves.add(Games.Game.text(Integer.parseInt(p[0]), Integer.parseInt(p[1]), (char) Integer.parseInt(p[2])));
         }
         put(s, "moves", moves.isEmpty() ? NONE : String.join(" ", moves));
-        put(s, "chain hash", HexFormat.of().formatHex(g.chain.bytes()));
+        put(s, "chain hash", Bytes.hex(g.chain.bytes()));
         put(s, "ended", ended(g));
         put(s, "draw offer", g.myOffer != null ? "yours at ply " + g.myOffer
                 : g.theirOffer != null ? "theirs at ply " + g.theirOffer : NONE);
@@ -96,9 +95,9 @@ final class SavedGame {
         if (!("" + FORMAT).equals(v.get("format"))) {
             return null;
         }
-        byte[] prefix = HexFormat.of().parseHex(v.get("opponent key prefix"));
+        byte[] prefix = Bytes.parseHex(v.get("opponent key prefix"));
         Contact opponent = contacts.stream()
-                .filter(c -> java.util.Arrays.equals(c.publicKey(), 0, 6, prefix, 0, 6)).findFirst()
+                .filter(c -> Bytes.equal(c.publicKey(), 0, 6, prefix, 0, 6)).findFirst()
                 .orElse(new Contact(v.get("opponent key prefix"), prefix)); // not on the radio: known by prefix
         Games.Game g = new Games.Game(opponent, v.get("game"), colourOf(v.get("you play")),
                 colourOf(v.get("inviter plays")));
@@ -115,7 +114,7 @@ final class SavedGame {
                 g.apply(from, to, pro);
             }
         }
-        if (!HexFormat.of().formatHex(g.chain.bytes()).equals(v.get("chain hash"))) {
+        if (!Bytes.hex(g.chain.bytes()).equals(v.get("chain hash"))) {
             g.frozen = true; // the file does not match itself: treat it as boards that differ (§7.6)
         }
         readEnded(g, v.get("ended"), selfName);

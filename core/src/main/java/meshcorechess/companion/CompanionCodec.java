@@ -262,7 +262,7 @@ public final class CompanionCodec {
         }
 
         void raw(byte[] bytes) {
-            b.writeBytes(bytes);
+            b.write(bytes, 0, bytes.length);
         }
 
         byte[] bytes() {

@@ -1,7 +1,6 @@
 package meshcorechess.client;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
@@ -793,7 +792,7 @@ final class Games {
 
     /** {@code X GG u} at most once per contact and game per hour; never in answer to an X (§6 rules 1-2). */
     private void notFound(Contact to, String game) {
-        String key = java.util.HexFormat.of().formatHex(to.publicKey()) + "/" + game;
+        String key = Bytes.hex(to.publicKey()) + "/" + game;
         Long last = notFoundSent.get(key);
         long now = scheduler.nowMillis();
         if (last != null && now - last < NOT_FOUND_INTERVAL_MILLIS) {
@@ -850,7 +849,7 @@ final class Games {
         }
         GameMessage.FullBoard mine = g.sentBoard;
         g.sentBoard = null;
-        if (mine != null && (mine.ply() > f.ply() || mine.ply() == f.ply() && Arrays.compareUnsigned(
+        if (mine != null && (mine.ply() > f.ply() || mine.ply() == f.ply() && Bytes.compareUnsigned(
                 selfKey, 0, 6, g.opponent.publicKey(), 0, 6) < 0)) {
             g.frozen = false; // mine wins; I already went on from it
             g.askedForBoard = false;
@@ -919,7 +918,7 @@ final class Games {
 
     /** The same contact: the first 6 bytes of the key, all a saved game keeps (§11), and all a message carries. */
     static boolean same(Contact a, Contact b) {
-        return Arrays.equals(a.publicKey(), 0, 6, b.publicKey(), 0, 6);
+        return Bytes.equal(a.publicKey(), 0, 6, b.publicKey(), 0, 6);
     }
 
     /** The moves of the game with this opponent, as "e2-e4", from the start or the last full board. */

@@ -23,7 +23,7 @@ final class CrossInvite {
         if (mine != theirs) {
             return theirs < mine;
         }
-        return Arrays.compareUnsigned(prefix(theirKey), prefix(myKey)) < 0;
+        return Bytes.compareUnsigned(prefix(theirKey), prefix(myKey)) < 0;
     }
 
     private static byte[] prefix(byte[] key) {

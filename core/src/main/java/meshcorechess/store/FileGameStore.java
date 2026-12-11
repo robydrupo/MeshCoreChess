@@ -59,7 +59,7 @@ public final class FileGameStore implements GameStore {
             for (Path f : (Iterable<Path>) files::iterator) {
                 String file = f.getFileName().toString();
                 if (file.endsWith(SUFFIX)) {
-                    games.put(file.substring(0, file.length() - SUFFIX.length()), Files.readString(f));
+                    games.put(file.substring(0, file.length() - SUFFIX.length()), new String(Files.readAllBytes(f), StandardCharsets.UTF_8));
                 }
             }
         } catch (IOException e) {

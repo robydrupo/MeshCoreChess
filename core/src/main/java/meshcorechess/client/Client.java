@@ -379,7 +379,7 @@ public final class Client {
     }
 
     private List<ChatLine> chatWith(Contact c) {
-        return chats.computeIfAbsent(java.util.HexFormat.of().formatHex(c.publicKey()), k -> new ArrayList<>());
+        return chats.computeIfAbsent(Bytes.hex(c.publicKey()), k -> new ArrayList<>());
     }
 
     /** Offers {@code opponent} a draw (protocol §8.3). */
@@ -483,7 +483,7 @@ public final class Client {
         if (!canRetry(c.name())) {
             return;
         }
-        String key = java.util.HexFormat.of().formatHex(c.publicKey(), 0, 6);
+        String key = Bytes.hex(c.publicKey(), 0, 6);
         Long last = heardResends.get(key);
         long now = scheduler.nowMillis();
         if (last != null && now - last < HEARD_RESEND_EVERY_MILLIS) {
