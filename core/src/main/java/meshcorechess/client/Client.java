@@ -375,6 +375,59 @@ public final class Client {
         return lines;
     }
 
+    /**
+     * The actions the player can take now on the game with this opponent (MES-23), the rules the desktop window
+     * used: a running game can be resigned, a draw offered unless one is open or the boards differ, an offer
+     * answered; boards that differ can be resolved by asking; a finished game can only be closed.
+     */
+    public java.util.Set<Action> actions(String opponent) {
+        java.util.Set<Action> a = java.util.EnumSet.noneOf(Action.class);
+        if (opponent == null || games().stream().noneMatch(v -> v.opponent().equals(opponent))) {
+            return a;
+        }
+        boolean running = result(opponent) == null;
+        boolean frozen = running && boardFrozen(opponent);
+        if (running) {
+            a.add(Action.RESIGN);
+        } else {
+            a.add(Action.CLOSE_GAME); // kept to review until closed (MES-20)
+        }
+        if (running && !frozen && !drawOfferOpen(opponent)) {
+            a.add(Action.OFFER_DRAW);
+        }
+        if (running && drawOffered(opponent)) {
+            a.add(Action.ACCEPT_DRAW);
+            a.add(Action.DECLINE_DRAW);
+        }
+        if (running && canNudge(opponent)) {
+            a.add(Action.NUDGE);
+        }
+        if (canRetry(opponent)) {
+            a.add(Action.RETRY);
+        }
+        if (frozen) {
+            a.add(Action.ASK_FOR_BOARD);
+        }
+        return a;
+    }
+
+    /** Takes one of the {@link #actions(String) actions}; one not available now does nothing. */
+    public void act(String opponent, Action action) {
+        if (!actions(opponent).contains(action)) {
+            return;
+        }
+        switch (action) {
+            case RESIGN -> resign(opponent);
+            case OFFER_DRAW -> offerDraw(opponent);
+            case ACCEPT_DRAW -> acceptDraw(opponent);
+            case DECLINE_DRAW -> declineDraw(opponent);
+            case NUDGE -> nudge(opponent);
+            case RETRY -> retry(opponent);
+            case ASK_FOR_BOARD -> askForBoard(opponent);
+            case CLOSE_GAME -> closeGame(opponent);
+        }
+    }
+
     /** The moves of the game with this opponent, read-only, as "e2-e4" (finished games stay to be reviewed). */
     public List<String> review(String opponent) {
         return games.review(opponent);

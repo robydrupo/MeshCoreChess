@@ -10,6 +10,7 @@ import java.awt.GridLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.List;
+import java.util.Set;
 import java.util.Objects;
 import java.util.function.IntFunction;
 
@@ -26,6 +27,7 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 
 import meshcorechess.client.ChatLine;
+import meshcorechess.client.Action;
 import meshcorechess.client.Client;
 import meshcorechess.client.Contact;
 import meshcorechess.client.GameView;
@@ -53,14 +55,14 @@ public final class GamePanel extends JPanel {
     private final JButton inviteAsWhite = new JButton("Invite as White");
     private final JButton inviteAsBlack = new JButton("Invite as Black");
     private final JPanel invitesPanel = new JPanel();
-    private final JButton resign = new JButton("Resign");
-    private final JButton offerDraw = new JButton("Offer draw");
-    private final JButton acceptDraw = new JButton("Accept draw");
-    private final JButton declineDraw = new JButton("Decline draw");
-    private final JButton nudge = new JButton("Nudge");
-    private final JButton retry = new JButton("Retry");
-    private final JButton askBoard = new JButton("Ask for their board");
-    private final JButton closeGame = new JButton("Close game");
+    private final JButton resign = new JButton(Action.RESIGN.label());
+    private final JButton offerDraw = new JButton(Action.OFFER_DRAW.label());
+    private final JButton acceptDraw = new JButton(Action.ACCEPT_DRAW.label());
+    private final JButton declineDraw = new JButton(Action.DECLINE_DRAW.label());
+    private final JButton nudge = new JButton(Action.NUDGE.label());
+    private final JButton retry = new JButton(Action.RETRY.label());
+    private final JButton askBoard = new JButton(Action.ASK_FOR_BOARD.label());
+    private final JButton closeGame = new JButton(Action.CLOSE_GAME.label());
     private final JTextArea chat = area(6);
     private final JTextField chatInput = new JTextField();
     private final JButton chatSend = new JButton("Send");
@@ -110,14 +112,14 @@ public final class GamePanel extends JPanel {
 
         inviteAsWhite.addActionListener(e -> invite(Colour.WHITE));
         inviteAsBlack.addActionListener(e -> invite(Colour.BLACK));
-        resign.addActionListener(e -> act(o -> client.resign(o)));
-        closeGame.addActionListener(e -> act(o -> client.closeGame(o)));
-        offerDraw.addActionListener(e -> act(o -> client.offerDraw(o)));
-        acceptDraw.addActionListener(e -> act(o -> client.acceptDraw(o)));
-        declineDraw.addActionListener(e -> act(o -> client.declineDraw(o)));
-        nudge.addActionListener(e -> act(o -> client.nudge(o)));
-        retry.addActionListener(e -> act(o -> client.retry(o)));
-        askBoard.addActionListener(e -> act(o -> client.askForBoard(o)));
+        resign.addActionListener(e -> act(o -> client.act(o, Action.RESIGN)));
+        closeGame.addActionListener(e -> act(o -> client.act(o, Action.CLOSE_GAME)));
+        offerDraw.addActionListener(e -> act(o -> client.act(o, Action.OFFER_DRAW)));
+        acceptDraw.addActionListener(e -> act(o -> client.act(o, Action.ACCEPT_DRAW)));
+        declineDraw.addActionListener(e -> act(o -> client.act(o, Action.DECLINE_DRAW)));
+        nudge.addActionListener(e -> act(o -> client.act(o, Action.NUDGE)));
+        retry.addActionListener(e -> act(o -> client.act(o, Action.RETRY)));
+        askBoard.addActionListener(e -> act(o -> client.act(o, Action.ASK_FOR_BOARD)));
         chatSend.addActionListener(e -> sendChat());
         chatInput.addActionListener(e -> sendChat());
         refresh();
@@ -145,17 +147,15 @@ public final class GamePanel extends JPanel {
         refreshInvites();
 
         String o = opponent();
-        GameView g = game();
-        boolean running = g != null && client.result(o) == null;
-        boolean frozen = running && client.boardFrozen(o);
-        resign.setEnabled(running);
-        closeGame.setEnabled(g != null && !running); // a finished game, kept to review until closed (MES-20)
-        offerDraw.setEnabled(running && !frozen && !client.drawOfferOpen(o));
-        acceptDraw.setEnabled(running && client.drawOffered(o));
-        declineDraw.setEnabled(running && client.drawOffered(o));
-        nudge.setEnabled(running && client.canNudge(o));
-        retry.setEnabled(g != null && client.canRetry(o));
-        askBoard.setEnabled(frozen);
+        Set<Action> actions = client.actions(o); // decided in core, the same in every app (MES-23)
+        resign.setEnabled(actions.contains(Action.RESIGN));
+        closeGame.setEnabled(actions.contains(Action.CLOSE_GAME));
+        offerDraw.setEnabled(actions.contains(Action.OFFER_DRAW));
+        acceptDraw.setEnabled(actions.contains(Action.ACCEPT_DRAW));
+        declineDraw.setEnabled(actions.contains(Action.DECLINE_DRAW));
+        nudge.setEnabled(actions.contains(Action.NUDGE));
+        retry.setEnabled(actions.contains(Action.RETRY));
+        askBoard.setEnabled(actions.contains(Action.ASK_FOR_BOARD));
         chatInput.setEnabled(o != null);
         chatSend.setEnabled(o != null);
         gameText.setText(String.join("\n", client.summary(o))); // the same words in every app (MES-23)
