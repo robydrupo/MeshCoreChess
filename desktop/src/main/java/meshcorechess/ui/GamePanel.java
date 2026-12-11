@@ -4,7 +4,6 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.GridLayout;
 import java.awt.event.MouseAdapter;
@@ -75,6 +74,7 @@ public final class GamePanel extends JPanel {
     private IntFunction<Character> promotion = square -> askPromotion();
     private final MoveInput input;
     private List<String> shownInvites = List.of();
+    private static final int SIDE_WIDTH = 330;
 
     public GamePanel(Client client) {
         super(new BorderLayout(8, 8));
@@ -83,9 +83,14 @@ public final class GamePanel extends JPanel {
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
         add(board, BorderLayout.CENTER);
 
-        JPanel side = new JPanel();
+        JPanel side = new JPanel() {
+            @Override
+            public Dimension getPreferredSize() {
+                // a fixed width; the height its parts need, so chat and notices are not squeezed (MES-27)
+                return new Dimension(SIDE_WIDTH, super.getPreferredSize().height);
+            }
+        };
         side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
-        side.setPreferredSize(new Dimension(330, 480));
         status.setFont(status.getFont().deriveFont(Font.BOLD));
         side.add(titled("Radio", status));
         side.add(titled("Game", gameText));
@@ -248,9 +253,11 @@ public final class GamePanel extends JPanel {
         acceptButtons.clear();
         declineButtons.clear();
         for (InviteView i : invites) {
-            JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+            // two lines, so both buttons fit the side column (MES-27)
+            JPanel row = new JPanel(new GridLayout(0, 1, 4, 4));
             row.add(new JLabel(i.from() + " invites you to play "
                     + (i.yourColour() == Colour.WHITE ? "White" : "Black")));
+            JPanel answer = new JPanel(new GridLayout(1, 2, 4, 4));
             JButton accept = new JButton("Accept");
             JButton decline = new JButton("Decline");
             accept.addActionListener(e -> {
@@ -263,8 +270,9 @@ public final class GamePanel extends JPanel {
             });
             acceptButtons.put(i.from(), accept);
             declineButtons.put(i.from(), decline);
-            row.add(accept);
-            row.add(decline);
+            answer.add(accept);
+            answer.add(decline);
+            row.add(answer);
             invitesPanel.add(row);
         }
         invitesPanel.revalidate();
