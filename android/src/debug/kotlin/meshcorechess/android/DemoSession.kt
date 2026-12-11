@@ -13,7 +13,7 @@ import meshcorechess.fake.VirtualScheduler
  * whose screen shows), on fake radios in one simulated mesh, so nothing is transmitted. The fakes' clock follows
  * real time.
  */
-fun openSession(): Session? {
+fun demoSession(): Session? {
     val scheduler = VirtualScheduler(System.currentTimeMillis())
     val mesh = SimulatedMesh()
     val rocca = client("Rocca", "Colle", scheduler, mesh, 1)

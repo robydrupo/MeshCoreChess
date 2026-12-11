@@ -1,4 +1,4 @@
 package meshcorechess.android
 
-/** The release build has no radio yet: Bluetooth comes with story 23 (MES-24). */
-fun openSession(): Session? = null
+/** The release build has no demo: it plays only through a real radio. */
+fun demoSession(): Session? = null
