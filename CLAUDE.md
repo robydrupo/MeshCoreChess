@@ -23,6 +23,8 @@ JUnit 5 + Cucumber-JVM.
   transmits (3 messages). Only the owner runs it.
 - `./gradlew demo` opens two client windows playing each other over fake radios, with a control window; no real
   radio is used. Before a release, go through `docs/manual-checklist.md` with it.
+- `./gradlew screenshots` saves the README's pictures in `docs/screenshots` (fake radios, fictional names); run it
+  after a visible change to the window.
 - Real-radio tests are tagged `@radio` and excluded; only the owner runs them.
 
 ## Tests
