@@ -6,28 +6,31 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonSkippableComposable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import meshcorechess.game.GameMessage.Colour
+import meshcorechess.client.MoveInput
 
 /**
- * The app's one screen for now (MES-22): what the client says, in plain text, and inviting a contact. The touch
- * board comes with story 22. The screen only reads the client's public interface, 5 times a second.
+ * The app's screen (MES-22, MES-23): the game screen of the player picked by the switch at the top (the demo has
+ * both sides). The client's state is plain Java, which Compose cannot watch, so a counter redraws it 5 times a second.
  */
 class MainActivity : ComponentActivity() {
 
@@ -53,10 +56,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
-                    // The client's state is plain Java, which Compose cannot watch: reading the counter here
-                    // makes every refresh run Screen again (it is never skipped).
-                    refresh.intValue
-                    Screen(session)
+                    refresh.intValue // read here, so every refresh runs the screen again (it is never skipped)
+                    App(session)
                 }
             }
         }
@@ -71,42 +72,26 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 @NonSkippableComposable
-private fun Screen(session: Session?) {
+fun App(session: Session?) {
     Column(
-        Modifier.safeDrawingPadding().padding(16.dp).verticalScroll(rememberScrollState())
+        Modifier.safeDrawingPadding().padding(12.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("MeshCore Chess", style = MaterialTheme.typography.headlineSmall)
         if (session == null) {
             Text("This build cannot reach a radio yet.")
             return@Column
         }
-        val c = session.client
         Text(session.where, style = MaterialTheme.typography.bodySmall)
-        Spacer(Modifier.height(12.dp))
-        Text(c.status() + if (c.selfName().isEmpty()) "" else " as " + c.selfName())
-        Spacer(Modifier.height(12.dp))
-        val games = c.games()
-        if (games.isEmpty()) {
-            val sent = c.invitesSent()
-            Text(if (sent.isEmpty()) "No game. Invite a contact." else "Waiting for ${sent.joinToString()} to answer.")
-            for (contact in c.contacts()) {
-                Button(onClick = { c.invite(contact.name(), Colour.WHITE) }, enabled = c.canStartGame()) {
-                    Text("Invite ${contact.name()} (you play White)")
+        var shown by remember { mutableIntStateOf(0) }
+        val inputs = remember(session) { session.players.map { MoveInput(it.client) } }
+        if (session.players.size > 1) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                session.players.forEachIndexed { i, p ->
+                    FilterChip(selected = i == shown, onClick = { shown = i }, label = { Text("Play as ${p.name}") })
                 }
             }
         }
-        for (g in games) {
-            val o = g.opponent()
-            Text("Against $o, you play " + if (g.yourColour() == Colour.WHITE) "White" else "Black")
-            Text(c.result(o) ?: if (g.yourTurn()) "Your move" else "$o to move")
-            val moves = c.review(o)
-            Text("Moves: " + if (moves.isEmpty()) "none yet" else moves.joinToString(" "))
-        }
-        val notices = c.notices()
-        if (notices.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Text("Notices", style = MaterialTheme.typography.titleSmall)
-            notices.takeLast(6).forEach { Text(it) }
-        }
+        GameScreen(session.players[shown].client, inputs[shown])
     }
 }
