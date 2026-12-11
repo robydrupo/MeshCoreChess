@@ -22,7 +22,8 @@ JUnit 5 + Cucumber-JVM. Android: Kotlin, Jetpack Compose, Android Gradle Plugin,
 - `desktop`: the Swing window, SimpleJavaBLE, the app folder and the installers.
 - `android`: the Android app (Kotlin, Compose; Android 8.0 and later). Included only where an Android SDK is found
   (`ANDROID_HOME`, or `sdk.dir` in `local.properties`), so the rest builds with Java alone. Its debug build carries a
-  demo on `core`'s fakes; the release build does not.
+  demo on `core`'s fakes (both players on one phone, a switch between them); the release build does not. The screen
+  draws what `core` decides: `Client.summary`, `Client.actions`, `MoveInput`; the desktop window uses the same.
 - `core` must run on Android 8.0: `./gradlew test` checks its calls against Android API 26 with desugaring (Animal
   Sniffer). Use `Bytes` for hex and byte ranges; records are fine (Android's build rewrites them).
 - `specs/`, `packaging/` and `docs/` stay at the top, shared. Tests run from the top folder.

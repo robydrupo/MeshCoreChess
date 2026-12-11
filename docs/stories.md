@@ -392,6 +392,16 @@ two game panels (headless); a smoke test builds the window without showing it; `
   invitations, actions, chat, notices. No game logic in the screen; anything new goes into `core` with a scenario.
   First move the game description the desktop window builds (`GamePanel.describe`: "Against …, you play …", whose
   move, last move, not counted) into `core`, so both screens show the same words.
+- Scenarios: `game-summary.feature` ("reads" is the summary; "sees" stays the notices and move state).
+
+  **Decisions (MES-23):** three things moved from the desktop window into `core`, unchanged, and both screens use
+  them: `Client.summary` (the lines the player reads), `Client.actions`/`act` with `Action.label` (which buttons,
+  their words), and `MoveInput` (pick, drop, promotion; a promotion waits for `promote`, so a phone can ask in a
+  dialog). Tests: the 3 scenarios, `ActionsTest`, `MoveInputTest`, and `GameScreenTest` (Robolectric: two phone
+  screens on a tall test screen, a whole game, Accept and Decline, the board turned round, a promotion dialog; each
+  went red when its part of the screen was broken). The demo shows Rocca or Colle with a switch, so one phone plays
+  both sides; Colle no longer accepts by itself. The fakes use their own `FakeHex` (owner's OK) and the Android 8 check
+  covers them, so the demo runs on every supported Android.
 - Tests: a whole game by tapping two screens against the fake radios; the manual checklist on the emulator.
 
 ### 23. Android Bluetooth **[radio]**
