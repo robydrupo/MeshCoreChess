@@ -2,7 +2,6 @@ package meshcorechess.fake;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
@@ -265,7 +264,7 @@ final class FakeFrames {
     }
 
     private static byte[] hex(String s) {
-        return HexFormat.of().parseHex(s);
+        return FakeHex.parse(s);
     }
 
     private static final class Out {
@@ -287,7 +286,7 @@ final class FakeFrames {
         }
 
         void raw(byte[] bytes) {
-            b.writeBytes(bytes);
+            b.write(bytes, 0, bytes.length);
         }
 
         /** A zero-padded string field of fixed size (strzcpy: always leaves room for the terminator). */
@@ -295,7 +294,7 @@ final class FakeFrames {
             byte[] field = new byte[size];
             byte[] text = s.getBytes(StandardCharsets.UTF_8);
             System.arraycopy(text, 0, field, 0, Math.min(text.length, size - 1));
-            b.writeBytes(field);
+            b.write(field, 0, field.length);
         }
 
         byte[] bytes() {

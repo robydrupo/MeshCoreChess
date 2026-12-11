@@ -33,14 +33,15 @@ dependencies {
 }
 
 animalsniffer {
-    sourceSets = listOf(project.sourceSets["main"]) // tests and fixtures run on the desktop JVM
+    // main and the fakes (the Android demo runs them); tests run on the desktop JVM only
+    sourceSets = listOf(project.sourceSets["main"], project.sourceSets["testFixtures"])
     // Records: Android's D8 rewrites them for every Android version (checked in the APK: RecordTag), but the
     // signature does not know that.
     ignore("java.lang.Record")
 }
 
 tasks.test {
-    dependsOn("animalsnifferMain") // ./gradlew test runs the check too
+    dependsOn("animalsnifferMain", "animalsnifferTestFixtures") // ./gradlew test runs the checks too
     useJUnitPlatform {
         excludeTags("radio")
     }

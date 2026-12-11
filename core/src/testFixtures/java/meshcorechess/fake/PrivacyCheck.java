@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -38,7 +37,7 @@ public final class PrivacyCheck {
         for (String name : names) {
             assertFalse(lower.contains(name.toLowerCase(Locale.ROOT)), file + " holds the name " + name);
             byte[] key = FakeKeys.forName(name);
-            String seven = HexFormat.of().formatHex(key, 0, 7);
+            String seven = FakeHex.of(key, 0, 7);
             assertFalse(lower.contains(seven), file + " holds more than 6 bytes of " + name + "'s key");
             assertFalse(indexOf(bytes, java.util.Arrays.copyOf(key, 7)) >= 0, file + " holds " + name + "'s key raw");
         }
@@ -59,7 +58,7 @@ public final class PrivacyCheck {
             for (String name : names) {
                 assertFalse(lower.contains(name.toLowerCase(Locale.ROOT)), "log line holds the name " + name + ": "
                         + line);
-                String prefix = HexFormat.of().formatHex(FakeKeys.forName(name), 0, 6);
+                String prefix = FakeHex.of(FakeKeys.forName(name), 0, 6);
                 assertFalse(lower.contains(prefix), "log line holds " + name + "'s key: " + line);
             }
             for (String text : chat) {

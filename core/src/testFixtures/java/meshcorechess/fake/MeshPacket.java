@@ -1,7 +1,6 @@
 package meshcorechess.fake;
 
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 
 /**
@@ -31,9 +30,8 @@ record MeshPacket(String kind, boolean flood, List<Byte> path, byte[] src, byte[
 
     /** The same for every copy of the packet whatever its path, like the firmware's packet hash (Packet.cpp). */
     String id() {
-        HexFormat h = HexFormat.of();
-        return kind + "/" + (src == null ? "" : h.formatHex(src)) + "/" + (dest == null ? "" : h.formatHex(dest)) + "/"
-                + timestamp + "/" + attempt + "/" + text + "/" + (ack == null ? "" : h.formatHex(ack)) + "/"
+        return kind + "/" + (src == null ? "" : FakeHex.of(src)) + "/" + (dest == null ? "" : FakeHex.of(dest)) + "/"
+                + timestamp + "/" + attempt + "/" + text + "/" + (ack == null ? "" : FakeHex.of(ack)) + "/"
                 + innerPath;
     }
 

@@ -2,7 +2,6 @@ package meshcorechess.fake;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.function.BiFunction;
 
@@ -56,7 +55,7 @@ public final class ScriptedPlayer {
 
     private static String nameOf(List<String> names, byte[] prefix) {
         for (String n : names) {
-            if (HexFormat.of().formatHex(FakeKeys.forName(n)).startsWith(HexFormat.of().formatHex(prefix))) {
+            if (FakeHex.of(FakeKeys.forName(n)).startsWith(FakeHex.of(prefix))) {
                 return n;
             }
         }

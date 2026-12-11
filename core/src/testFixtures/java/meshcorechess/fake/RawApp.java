@@ -3,8 +3,6 @@ package meshcorechess.fake;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HexFormat;
 import java.util.List;
 
 import meshcorechess.link.RadioLink;
@@ -33,8 +31,9 @@ public final class RawApp implements RadioLink.Events {
         for (int i = 0; i < 4; i++) {
             b.write((int) (timestamp >>> (8 * i)) & 0xff);
         }
-        b.writeBytes(Arrays.copyOf(FakeKeys.forName(to), 6));
-        b.writeBytes(text.getBytes(StandardCharsets.UTF_8));
+        b.write(FakeKeys.forName(to), 0, 6);
+        byte[] t = text.getBytes(StandardCharsets.UTF_8);
+        b.write(t, 0, t.length);
         link.send(b.toByteArray());
     }
 
@@ -76,7 +75,7 @@ public final class RawApp implements RadioLink.Events {
 
     @Override
     public void frame(byte[] frame) {
-        frames.add(HexFormat.of().formatHex(frame));
+        frames.add(FakeHex.of(frame));
         listener.accept(frame);
     }
 
