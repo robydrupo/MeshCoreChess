@@ -67,6 +67,15 @@ class AndroidBlePeripheralTest {
     }
 
     @Test
+    fun aDropBetweenStepsFailsTheNextStepAtOnce() {
+        peripheral.connect()
+        port.drop()
+        val started = System.nanoTime()
+        assertThrows(RuntimeException::class.java) { peripheral.write(nus, rx, byteArrayOf(1)) }
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < 250)
+    }
+
+    @Test
     fun subscribingSwitchesNotificationsOnAndDeliversTheRadiosFrames() {
         peripheral.connect()
         val got = CopyOnWriteArrayList<ByteArray>()
