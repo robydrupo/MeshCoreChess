@@ -412,6 +412,18 @@ two game panels (headless); a smoke test builds the window without showing it; `
 - Tests: link unit tests behind a seam, as `BleRadioLinkTest`; a tagged test on the owner's phone and radio,
   transmitting nothing unless the owner says so.
 
+  **Decisions (MES-24):** the link logic is shared: `BleRadioLink`, `BlePeripheral` and their test moved into `core`
+  (owner's OK), and so did the scan rules (`Radios`: which devices are shown, when to connect at once), which the
+  desktop now uses too. Android adds `AndroidBlePeripheral` (each GATT step waits for Android's answer with a time
+  limit; a refusal, failure, timeout or drop fails it; asks for 185-byte packets) behind a seam (`GattPort`), and
+  thin `AndroidGattPort` and `AndroidRadioScanner` over Android's API, checked on a phone. Permissions: nearby
+  devices on Android 12+, declared never for location; location on 8 to 11, which Android needs there to scan. The
+  debug build offers its demo or a real radio; the release goes to the radio. Games are saved in the app's private
+  storage, the log goes to Android's log. Tests: `AndroidBlePeripheralTest`, `RadiosTest`, `RadioChooserTest`,
+  `AppStartTest`; on the emulator, the permission prompt and an empty scan. The hardware test (`RealRadioTest` in
+  `android/src/androidTest`) waits for the owner's phone: it transmits nothing, and there is no sending test on
+  Android (desktop's covers §12).
+
 ### 24. Android background and notifications
 
 - The owner chooses at the start: a foreground service keeping the link open, or catching up when the app opens.

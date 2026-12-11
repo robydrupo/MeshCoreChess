@@ -24,6 +24,8 @@ JUnit 5 + Cucumber-JVM. Android: Kotlin, Jetpack Compose, Android Gradle Plugin,
   (`ANDROID_HOME`, or `sdk.dir` in `local.properties`), so the rest builds with Java alone. Its debug build carries a
   demo on `core`'s fakes (both players on one phone, a switch between them); the release build does not. The screen
   draws what `core` decides: `Client.summary`, `Client.actions`, `MoveInput`; the desktop window uses the same.
+  Bluetooth too: `core` has the link (`BleRadioLink`) and the scan rules (`Radios`); each app supplies only a
+  `BlePeripheral` and a scanner over its own Bluetooth API.
 - `core` must run on Android 8.0: `./gradlew test` checks its calls against Android API 26 with desugaring (Animal
   Sniffer). Use `Bytes` for hex and byte ranges; records are fine (Android's build rewrites them).
 - `specs/`, `packaging/` and `docs/` stay at the top, shared. Tests run from the top folder.
@@ -43,6 +45,8 @@ JUnit 5 + Cucumber-JVM. Android: Kotlin, Jetpack Compose, Android Gradle Plugin,
 - `./gradlew :android:assembleDebug` builds the Android app with its demo (`android/build/outputs/apk/debug`);
   install it on the emulator with `adb install -r` on that APK. The Android unit tests (Robolectric, on its Android
   34 sandbox, which runs on Java 17) are part of `./gradlew test`.
+- `./gradlew :android:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.radio=...` runs the
+  Android real-radio test on the owner's phone (USB) and radio; nothing is transmitted. Only the owner runs it.
 - Real-radio tests are tagged `@radio` and excluded; only the owner runs them.
 
 ## Tests
