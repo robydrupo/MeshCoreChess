@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 /** The chess engine is reachable only through meshcorechess.rules (MES-6), so it can be replaced in one place. */
 class EngineBoundaryTest {
 
-    private static final Path MAIN = Path.of("src/main/java");
+    private static final Path MAIN = Path.of("core/src/main/java");
     private static final Path RULES = MAIN.resolve("meshcorechess/rules");
 
     @Test
