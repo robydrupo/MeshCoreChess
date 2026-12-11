@@ -366,6 +366,11 @@ two game panels (headless); a smoke test builds the window without showing it; `
   `java.awt.*`, `javax.swing.*` or `org.simpleble.*`; `run`, `demo`, `screenshots`, `packageApp`, `radioTest` work
   as before.
 
+  **Decisions (MES-21):** the fakes are `core`'s Gradle test fixtures, shared with `desktop`'s tests (and later
+  Android's). Tests run from the top folder, so paths to `specs/` and `../MeshMac` are unchanged;
+  `EngineBoundaryTest` now scans `core/src/main/java` (owner's OK). `CoreBoundaryTest` reads `core`'s compiled
+  classes. The installer still comes out in `build/installer`. 304 tests and 55 scenarios in `core`, 11 in `desktop`.
+
 ### 21. Android app skeleton
 
 - An `android` module (Kotlin, Compose, minimum Android 8.0) using only `core`'s public client interface.

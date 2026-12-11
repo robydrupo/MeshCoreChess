@@ -13,9 +13,18 @@ messages, through a companion radio connected by Bluetooth. The common MeshApp r
 Java 17 (toolchain), Gradle wrapper (`./gradlew`), chesslib (rules), SimpleJavaBLE (Bluetooth), Swing (UI),
 JUnit 5 + Cucumber-JVM.
 
+## Modules
+
+- `core`: the game, protocol, codec, client and saved-game and log formats, in plain Java with chesslib only. Shared
+  by every app. It must not use Swing, AWT, Android or a Bluetooth library (`CoreBoundaryTest`); the apps plug in
+  through `RadioLink`, `Scheduler`, `GameStore` and `Log`. Anything an app needs to decide about the game goes here,
+  with a scenario, so the apps stay thin.
+- `desktop`: the Swing window, SimpleJavaBLE, the app folder and the installers.
+- `specs/`, `packaging/` and `docs/` stay at the top, shared. Tests run from the top folder.
+
 ## Build and test
 
-- `./gradlew test` runs everything: scenarios, codec tables, integration and unit tests.
+- `./gradlew test` runs everything, in every module: scenarios, codec tables, integration and unit tests.
 - `./gradlew run` starts the client: it scans for the radio over Bluetooth (listening only), then the game window.
   Saved games and the log go to the app folder (`AppFolder`).
 - `./gradlew packageApp` builds an installer for the system it runs on (`build/installer`).
@@ -30,9 +39,10 @@ JUnit 5 + Cucumber-JVM.
 ## Tests
 
 - **Scenarios:** `specs/scenarios/*.feature` (Gherkin). They describe what the player sees and what goes on air,
-  never Java classes. Step definitions in `src/test/java/meshcorechess/steps` are the only adapter.
-- **Integration:** `src/test/java/meshcorechess/integration`, the real client against the fake radio.
-- **Test doubles:** `src/test/java/meshcorechess/fake`: `FakeRadio` (companion firmware at the frame level, each
+  never Java classes. Step definitions in `core/src/test/java/meshcorechess/steps` are the only adapter.
+- **Integration:** `core/src/test/java/meshcorechess/integration`, the real client against the fake radio.
+- **Test doubles:** `core/src/testFixtures/java/meshcorechess/fake` (Gradle test fixtures, used by every module's
+  tests): `FakeRadio` (companion firmware at the frame level, each
   behaviour cited from `../firmware`), `SimulatedMesh` (air log with sizes on air), `VirtualScheduler` (virtual
   clock: no sleeps in tests). The fake's frame encoder is written from the firmware, separately from the client's
   codec.
