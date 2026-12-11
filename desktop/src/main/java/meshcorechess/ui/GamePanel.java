@@ -29,6 +29,7 @@ import javax.swing.JTextField;
 import meshcorechess.client.ChatLine;
 import meshcorechess.client.Action;
 import meshcorechess.client.Client;
+import meshcorechess.client.MoveInput;
 import meshcorechess.client.Contact;
 import meshcorechess.client.GameView;
 import meshcorechess.client.InviteView;
@@ -71,12 +72,13 @@ public final class GamePanel extends JPanel {
 
     /** Asks which piece a pawn becomes: 'q', 'r', 'b' or 'n'; 0 cancels. */
     private IntFunction<Character> promotion = square -> askPromotion();
-    private Integer selected;
+    private final MoveInput input;
     private List<String> shownInvites = List.of();
 
     public GamePanel(Client client) {
         super(new BorderLayout(8, 8));
         this.client = client;
+        this.input = new MoveInput(client);
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
         add(board, BorderLayout.CENTER);
 
@@ -172,40 +174,14 @@ public final class GamePanel extends JPanel {
         board.repaint();
     }
 
-    /** A click on a square, 0 (a1) to 63 (h8): pick a piece, then where it goes. */
+    /** A click on a square, 0 (a1) to 63 (h8): pick a piece, then where it goes (rules in core, MES-23). */
     void clickSquare(int square) {
         String o = opponent();
-        Board b = position();
-        if (o == null || b == null || client.result(o) != null) {
-            selected = null;
-            return;
+        input.tap(o, square);
+        if (input.promotionPending()) {
+            Character pro = promotion.apply(square);
+            input.promote(o, pro == null ? 0 : pro);
         }
-        boolean mine = isMine(b.squares()[square]);
-        if (selected == null || selected == square) {
-            selected = mine && selected == null ? square : null;
-            return;
-        }
-        int from = selected;
-        selected = null;
-        char pro = 0;
-        int piece = b.squares()[from];
-        if ((piece == 1 || piece == 9) && (square / 8 == 7 || square / 8 == 0)) {
-            pro = promotion.apply(square);
-            if (pro == 0) {
-                return;
-            }
-        }
-        if (!client.play(o, from, square, pro) && mine) {
-            selected = square; // not a legal move: pick this piece instead
-        }
-    }
-
-    private boolean isMine(int piece) {
-        GameView g = game();
-        if (g == null || piece == 0) {
-            return false;
-        }
-        return g.yourColour() == Colour.WHITE ? piece < 8 : piece > 8;
     }
 
     // what tests and the window reach
@@ -391,7 +367,7 @@ public final class GamePanel extends JPanel {
                 for (int col = 0; col < 8; col++) {
                     int sq = squareAt(col, row);
                     boolean light = (sq / 8 + sq % 8) % 2 == 1;
-                    g.setColor(Objects.equals(selected, sq) ? SELECTED : light ? LIGHT : DARK);
+                    g.setColor(input.selected() == sq ? SELECTED : light ? LIGHT : DARK);
                     g.fillRect(col * size, row * size, size, size);
                     int v = squares[sq];
                     if (v != 0) {
