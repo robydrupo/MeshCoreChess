@@ -441,3 +441,11 @@ two game panels (headless); a smoke test builds the window without showing it; `
 - The invitation row hides the Decline button; the window opens too small for the chat and notices.
 - Tests: window tests that Decline is visible and works, and that chat and notices show a few lines at the opening
   size; `./gradlew screenshots` without enlarging the window, pictures made again.
+
+  **Decisions (MES-27):** an invitation is two lines (the text, then Accept and Decline side by side), and the New
+  game box gives each row its own height. The side column is as tall as its parts: the window opens at about
+  834 x 635 (before connecting), within a 768 px screen. When an invitation arrives the window keeps its size, and
+  only chat and notices give up room, never below 3 lines each. `WindowLayoutTest` lays the panel out headless at
+  the opening size, before and after the invitation (Swing caches layout sizes, and `validate()` does nothing
+  without a screen, so the test clears them, as a change does on screen); its first versions passed on a broken
+  layout, and were tightened in their own commits. Two invitations at once would push notices below the window.
