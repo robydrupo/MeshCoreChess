@@ -68,6 +68,16 @@ tasks.register<JavaExec>("demo") {
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }
 
+// The README's pictures: two fictional players on fake radios, windows saved as PNGs (nothing transmitted).
+tasks.register<JavaExec>("screenshots") {
+    group = "documentation"
+    description = "Saves the README screenshots in docs/screenshots (fake radios only)."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass = "meshcorechess.demo.ReadmeScreenshots"
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    args(layout.projectDirectory.dir("docs/screenshots").asFile.path)
+}
+
 // Tests on the owner's real radio (MES-18): run only by the owner. Without -Psend=yes nothing is transmitted.
 // ./gradlew radioTest -Pradio="MeshCore-..." [-Psend=yes -Pcontact="..."] [-Plistener="MeshCore-..."]
 tasks.register<Test>("radioTest") {
