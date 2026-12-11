@@ -69,6 +69,7 @@ public final class GamePanel extends JPanel {
     private final JButton chatSend = new JButton("Send");
     private final JTextArea notices = area(4);
     private final java.util.Map<String, JButton> acceptButtons = new java.util.HashMap<>();
+    private final java.util.Map<String, JButton> declineButtons = new java.util.HashMap<>();
 
     /** Asks which piece a pawn becomes: 'q', 'r', 'b' or 'n'; 0 cancels. */
     private IntFunction<Character> promotion = square -> askPromotion();
@@ -198,6 +199,18 @@ public final class GamePanel extends JPanel {
         return Objects.requireNonNull(acceptButtons.get(from), "no invite from " + from);
     }
 
+    JButton declineButton(String from) {
+        return Objects.requireNonNull(declineButtons.get(from), "no invite from " + from);
+    }
+
+    JTextArea chatArea() {
+        return chat;
+    }
+
+    JTextArea noticesArea() {
+        return notices;
+    }
+
     JButton resignButton() {
         return resign;
     }
@@ -233,6 +246,7 @@ public final class GamePanel extends JPanel {
         shownInvites = key;
         invitesPanel.removeAll();
         acceptButtons.clear();
+        declineButtons.clear();
         for (InviteView i : invites) {
             JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
             row.add(new JLabel(i.from() + " invites you to play "
@@ -248,6 +262,7 @@ public final class GamePanel extends JPanel {
                 refresh();
             });
             acceptButtons.put(i.from(), accept);
+            declineButtons.put(i.from(), decline);
             row.add(accept);
             row.add(decline);
             invitesPanel.add(row);
